@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/brand/buildlume-icon.png" width="108" height="108" alt="Buildlume logo"></p>
+
 # Buildlume
 
 **From code to app.**
