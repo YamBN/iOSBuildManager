@@ -7,7 +7,7 @@
 ### From code to app.
 
 **Native build automation for macOS.**<br>
-Build Xcode projects, package iOS and Mac apps, and automate your workflow — from a native interface or your coding agent.
+A local alternative to TestFlight for testing your own iOS apps. Build on your Mac, sync the IPA to iCloud Drive, and install on your iPhone with SideStore or AltStore — without uploading to App Store Connect.
 
 [![Download](https://img.shields.io/github/v/release/YamBN/Buildlume?style=flat-square&label=Download%20for%20macOS&color=1762bb)](https://github.com/YamBN/Buildlume/releases/latest)
 [![License](https://img.shields.io/github/license/YamBN/Buildlume?style=flat-square&color=64748b)](LICENSE)
@@ -28,7 +28,14 @@ macOS 13+ · Full Xcode required · Free and open source
 
 </details>
 
-> Buildlume is the new name of iOS Build Manager. Existing settings, build history and queue use the original storage identifiers for compatibility. Quit the old app before installing Buildlume, and remove the old app from Applications to avoid duplicate copies.
+## From Xcode to your iPhone — without TestFlight
+
+1. **Build on your Mac:** choose your Xcode project and scheme in Buildlume.
+2. **Sync to iCloud Drive:** select an iCloud Drive output folder. Buildlume packages the app as an IPA and saves it there automatically.
+3. **Install on your iPhone:** once iCloud sync completes, open the IPA from Files and import it into a configured SideStore or AltStore installation workflow.
+4. **Repeat:** build again whenever your code changes, or schedule rebuilds. Open the updated IPA on your phone to install the new version.
+
+No TestFlight upload or beta review is required for this personal testing workflow. Buildlume is not a hosted beta distribution service and does not replace TestFlight's external tester management. Apple signing, device and account restrictions still apply; iCloud sync alone does not install or refresh an app.
 
 ## Why Buildlume?
 
