@@ -1,44 +1,55 @@
 # iOS Build Manager
 
-A native **macOS developer tool** for the free-Apple-ID sideloading workflow:
-build an Xcode project, package the `.app` into an `.ipa`, and drop it into
-iCloud Drive so **SideStore / AltStore / Sideloadly** can install it on your
-iPhone — then keep it alive past the 7-day signing window with scheduled
-rebuilds and automatic re-installs.
+**From Xcode project to installable app.**
 
-> Local-only. No analytics. No tracking. No network calls. MIT licensed.
+A free, open-source native macOS app for building, packaging and managing your own iOS and Mac apps. Run a build from the dashboard, a schedule or your coding agent — and collect the resulting artifact in one place.
 
-![Dashboard — dark](docs/screenshot-dark.png)
+[Download for macOS](https://github.com/YamBN/iOSBuildManager/releases/latest) · [Quick start](#quick-start) · [Automate with a coding agent](docs/automation-queue.md) · [Changelog](CHANGELOG.md)
+
+macOS 13+ · Xcode required · MIT license
+
+![iOS Build Manager dashboard in dark mode](docs/screenshot-dark.png)
 
 <details>
-<summary>Light mode</summary>
+<summary>See the light appearance</summary>
 
-![Dashboard — light](docs/screenshot-light.png)
+![iOS Build Manager dashboard in light mode](docs/screenshot-light.png)
 
 </details>
 
-## Why
+## Why iOS Build Manager?
 
-Free Apple ID signing expires every 7 days, after which sideloaded apps stop
-launching. The usual fix is a manual treadmill: open Xcode, plug your phone to your mac, rebuild, repackage,
-re-install. iOS Build Manager automates the whole loop:
+When you develop apps for your own iPhone, building the project is only part of the job. You also need to manage signing, create an IPA, find the latest build and repeat the process as development continues.
 
-**build → package IPA → upload to iCloud - All through GUI with automation optional. Then, all you have to do is to re-install it.**
+iOS Build Manager brings these steps together:
 
-No paid Apple Developer Program required. Nothing here bypasses Apple security —
-the app builds and packages exactly what Xcode signs.
+- **Build:** select an Xcode project and scheme, and follow the live build.
+- **Package:** export an IPA for iOS, or a DMG or ZIP for a Mac app.
+- **Deploy:** install an appropriately signed build on a connected device, or save an IPA to a folder accessible to your sideloading workflow.
+- **Repeat:** queue builds from the GUI, CLI or a schedule.
 
-## AI and command-line builds
+Using an Apple Personal Team? Provisioning profiles expire after seven days. Scheduled rebuilds and installation can help you manage that cycle; they do not remove Apple's signing restrictions. SideStore, AltStore and Sideloadly remain separate tools.
 
-Submit builds without driving the GUI. The bundled `iosbuild.py` CLI gives each
-request an ID, and a persistent queue runs requests from multiple projects one
-at a time through the existing build engine. GUI and scheduled builds use the
-same queue. See [CLI usage, recovery, and agent instructions](docs/automation-queue.md).
+## Quick start
 
-## Features
+1. [Download the latest release](https://github.com/YamBN/iOSBuildManager/releases/latest), or [build from source](#build-it-yourself).
+2. Install full Xcode and open iOS Build Manager.
+3. In Settings → General, choose a project or workspace, then choose its scheme.
+4. Select the build destination and output directory, then select **Create Build**.
+5. Open the artifact in your build history or output folder. Installation depends on the target and signing configuration.
+
+## Built for people and coding agents
+
+Submit jobs through the bundled Python CLI instead of automating clicks. Manual, scheduled and CLI jobs share one durable queue with per-request output folders and status receipts. The build engine runs jobs sequentially.
+
+An agent can submit a build, wait for the result and report the exact artifact path. Retrying a submission with its original request ID prevents duplicate work. A successful receipt indicates that the local artifact was created; it does not establish that iCloud finished syncing or that an iPhone accepted the installation.
+
+[Read the CLI guide, examples and recovery behavior →](docs/automation-queue.md)
+
+## Capabilities
 
 - **Dashboard** — latest build, live build status, quick actions, recent builds
-- **One-click builds** of any `.xcodeproj` / `.xcworkspace`, with scheme
+- **One-click builds** of a configured `.xcodeproj` / `.xcworkspace`, with scheme
   detection (`xcodebuild -list`) and live log streaming
 - **IPA packaging** — `Payload/App.app` → zip, versioned names
   (`MyApp-1.2.3-45.ipa`) plus an always-current `latest.ipa`
@@ -49,7 +60,7 @@ same queue. See [CLI usage, recovery, and agent instructions](docs/automation-qu
 - **Certificates** — lists keychain signing identities with real expiry dates,
   imports `.p12` / `.cer`
 - **Signing-expiry banner** — warns on the dashboard when a profile or
-  certificate is about to expire, with a one-click rebuild
+  certificate is about to expire, with a quick rebuild action
 - **Install on device** — pushes the freshly built app to a connected iPhone
   via `devicectl`
 - **Scheduled builds** — a LaunchAgent rebuilds every N days (default 6),
@@ -90,29 +101,7 @@ same queue. See [CLI usage, recovery, and agent instructions](docs/automation-qu
 - **`iOSBuildManager-<version>.app.zip`** — unzip and double-click the app to
   run it directly, no install needed.
 
-> **First launch on another Mac:** the app is ad-hoc signed with a free Apple ID
-> — not notarized by Apple, which requires a paid $99/year Developer Program
-> membership — so Gatekeeper blocks it the first time. This is normal for any
-> app distributed outside the App Store without notarization. One-time fix,
-> pick whichever is easiest:
->
-> **Terminal (fastest, works on every macOS version):**
-> ```bash
-> xattr -cr /Applications/iOSBuildManager.app
-> ```
->
-> **macOS Sequoia (15) and newer** — right-click → Open no longer offers a
-> bypass, so instead:
-> 1. Try to open the app normally (you'll get a "can't be opened" alert).
-> 2. **System Settings → Privacy & Security** → scroll down to the security
->    section — you'll see *"iOSBuildManager was blocked to protect your Mac"*
->    with an **Open Anyway** button. Click it, then confirm with your password.
->
-> **macOS Sonoma (14) and older:**
-> Right-click (or Control-click) the app → **Open** → **Open** in the dialog
-> that appears.
->
-> Any of these only has to be done once — macOS remembers your choice after that.
+> **Distribution note:** the current downloadable application is ad-hoc signed and is not Apple-notarized. macOS may restrict opening it. Download only from the official repository releases and review the source or build it yourself if you prefer.
 
 ### Build it yourself
 
@@ -124,15 +113,6 @@ cd iOSBuildManager
 
 Or open `iOSBuildManager/iOSBuildManager.xcodeproj` in Xcode and hit ⌘R.
 
-First run:
-
-1. **Settings → General → Choose…** and pick your `.xcodeproj` / `.xcworkspace`
-2. Pick a **scheme** and **configuration** (Release recommended)
-3. **Settings → Build** — destination `Generic iOS Device` for device IPAs
-4. Hit **Create Build** on the Dashboard
-5. Find the IPA in your output folder / install via SideStore, AltStore, or
-   Sideloadly
-
 ## How the IPA is built
 
 After a successful `xcodebuild` run the app:
@@ -140,7 +120,7 @@ After a successful `xcodebuild` run the app:
 1. Locates the built `.app` in its managed DerivedData
 2. Verifies the code signature (`codesign -dvv`) and logs the authority
 3. Creates `Payload/App.app` and zips it into a versioned `.ipa`
-4. Refreshes `latest.ipa` in the output folder
+4. Updates the latest-artifact reference within the relevant build output
 
 This matches the standard sideloading IPA structure. Unsigned builds still
 package (SideStore/AltStore re-sign with your Apple ID), but you'll get a clear
@@ -152,7 +132,7 @@ warning that direct device installs won't work.
 `~/Library/LaunchAgents/com.yambn.iOSBuildManager.scheduler.plist` that:
 
 1. Rebuilds your project on your schedule (inside the 7-day signing window)
-2. Repackages and refreshes `latest.ipa` in iCloud
+2. Repackages the app in its configured output directory (optionally iCloud Drive)
 3. Re-installs onto your iPhone if it's connected
 4. Posts a notification either way
 
@@ -192,9 +172,9 @@ iOSBuildManager/
 
 ## App data
 
-Everything lives locally in `~/Library/Application Support/iOSBuildManager/`:
+Build data and queue state are stored under `~/Library/Application Support/iOSBuildManager/`:
 `settings.json`, `projects.json`, `builds.json`, per-project `DerivedData/`,
-and the packaging/scheduler helper scripts.
+and the packaging/scheduler helper scripts. The core build queue is local; optional iCloud output, GitHub integration and Xcode's own services can involve network activity.
 
 ## Contributing
 
