@@ -8,7 +8,7 @@
 
 A free, open-source native macOS app for building, packaging and managing your own iOS and Mac apps. Run a build from the dashboard, a schedule or your coding agent — and collect the resulting artifact in one place.
 
-[Download for macOS](https://github.com/YamBN/iOSBuildManager/releases/latest) · [Quick start](#quick-start) · [Automate with a coding agent](docs/automation-queue.md) · [Changelog](CHANGELOG.md)
+[Website](https://yambn.github.io/iOSBuildManager/) · [Download for macOS](https://github.com/YamBN/iOSBuildManager/releases/latest) · [Quick start](#quick-start) · [Automate with a coding agent](docs/automation-queue.md) · [Changelog](CHANGELOG.md)
 
 macOS 13+ · Xcode required · MIT license
 
