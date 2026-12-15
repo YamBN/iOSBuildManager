@@ -1,9 +1,17 @@
 # Changelog
 
-The source of truth for the app version is `iOSBuildManager/iOSBuildManager/Models/AppVersion.swift`.
+The source of truth for the app version is `Buildlume/Buildlume/Models/AppVersion.swift`.
 `Info.plist` (`CFBundleShortVersionString`) and the Xcode build settings
 (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`) are kept in sync. The in-app
 About / Settings screens show the latest 3 entries below.
+
+## 1.9.0 — 2026-12-15
+
+### Changed
+
+- Introducing Buildlume: a new product name, native app icon, installer and website.
+- Branded app bundle, DMG and ZIP filenames, Xcode project, and `buildlume.py` CLI entry point.
+- Existing bundle, settings, build history, queue, scheduler and keychain identifiers are retained. Quit the old app before installing Buildlume; remove the old application copy to avoid duplicate launches.
 
 ## 1.8.0 — 2026-10-12
 

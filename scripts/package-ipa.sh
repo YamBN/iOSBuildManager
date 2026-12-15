@@ -5,7 +5,7 @@
 # into iCloud Builds so it can be installed later via SideStore / AltStore /
 # Sideloadly. Also refreshes latest.ipa.
 #
-# This is the same script that iOS Build Manager installs at runtime into:
+# This is the same script that Buildlume installs at runtime into:
 #   ~/Library/Application Support/iOSBuildManager/package-ipa.sh
 #
 # Usage:

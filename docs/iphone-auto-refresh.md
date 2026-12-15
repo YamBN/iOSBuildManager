@@ -1,6 +1,6 @@
 # Keeping sideloaded apps alive automatically
 
-Free Apple ID signing expires every **7 days**. iOS Build Manager keeps the
+Free Apple ID signing expires every **7 days**. Buildlume keeps the
 *build* side fresh on your Mac (scheduled rebuilds → new IPA in iCloud). This
 guide covers the *device* side: an **on‑iPhone automation** that re‑signs your
 already‑installed apps on a schedule using **SideStore**, with **no computer
@@ -69,7 +69,7 @@ That's it. The automation now re‑signs your apps twice a week automatically.
 
 | Side | Tool | What it does | When |
 |------|------|--------------|------|
-| Mac | iOS Build Manager → scheduled builds | Rebuild + repackage IPA → iCloud | Weekly, within 7 days |
+| Mac | Buildlume → scheduled builds | Rebuild + repackage IPA → iCloud | Weekly, within 7 days |
 | iPhone | SideStore + Shortcuts (this guide) | Re‑sign installed apps on device | Sat & Sun, early AM |
 
 Together: the Mac always has a fresh IPA ready, and the iPhone keeps the

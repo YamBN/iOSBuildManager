@@ -106,7 +106,7 @@ func textWidth(_ text: String, font: NSFont) -> CGFloat {
 
 // ---- Header: app icon + title, centered as a group; tagline beneath ----
 let titleFont = NSFont.systemFont(ofSize: 34, weight: .bold)
-let titleStr = "iOS Build Manager"
+let titleStr = "Buildlume"
 let titleW = textWidth(titleStr, font: titleFont)
 let headerIcon: CGFloat = 62
 let headerGap: CGFloat = 16
@@ -165,11 +165,11 @@ func labelChip(centerX: CGFloat, centerTopY: CGFloat, text: String) {
     chip.lineWidth = 1
     chip.stroke()
 }
-labelChip(centerX: appIconCenter.x, centerTopY: 333, text: "iOSBuildManager")
+labelChip(centerX: appIconCenter.x, centerTopY: 333, text: "Buildlume")
 labelChip(centerX: appsIconCenter.x, centerTopY: 333, text: "Applications")
 
 // ---- Install instruction ----
-draw("Drag iOS Build Manager to Applications to install",
+draw("Drag Buildlume to Applications to install",
      font: NSFont.systemFont(ofSize: 15, weight: .medium),
      color: NSColor.white.withAlphaComponent(0.62), centerX: 360, centerTopY: 372)
 

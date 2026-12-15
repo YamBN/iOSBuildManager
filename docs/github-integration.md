@@ -26,7 +26,7 @@ Device flow needs an OAuth **client ID**. There's deliberately no shared one
 baked into the app — each install registers its own:
 
 1. Go to **github.com → Settings → Developer settings → OAuth Apps → New OAuth App**.
-2. Give it any name (e.g. "iOS Build Manager"), and any homepage URL.
+2. Give it any name (e.g. "Buildlume"), and any homepage URL.
 3. Create it, then on the app's page tick **Enable Device Flow** and save.
 4. Copy the **Client ID** into Settings → GitHub in the app.
 

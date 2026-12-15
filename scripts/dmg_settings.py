@@ -1,4 +1,4 @@
-# dmgbuild settings for the iOS Build Manager installer.
+# dmgbuild settings for the Buildlume installer.
 #
 # dmgbuild writes the .DS_Store bytes directly instead of driving Finder's
 # GUI — deterministic and works headless (CI), unlike osascript-driven
