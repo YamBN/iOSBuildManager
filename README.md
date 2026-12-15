@@ -7,7 +7,8 @@
 ### From code to app.
 
 **Native build automation for macOS.**<br>
-A local alternative to TestFlight for testing your own iOS apps. Build on your Mac, sync the IPA to iCloud Drive, and install on your iPhone with SideStore or AltStore — without uploading to App Store Connect.
+Your native macOS workspace for building, customizing, packaging and distributing Apple apps.<br>
+Test your iOS apps without TestFlight, automate builds, choose where artifacts go, and manage GitHub repositories — all from one app.
 
 [![Download](https://img.shields.io/github/v/release/YamBN/Buildlume?style=flat-square&label=Download%20for%20macOS&color=1762bb)](https://github.com/YamBN/Buildlume/releases/latest)
 [![License](https://img.shields.io/github/license/YamBN/Buildlume?style=flat-square&color=64748b)](LICENSE)
@@ -27,6 +28,14 @@ macOS 13+ · Full Xcode required · Free and open source
 ![Dashboard preview in light mode](docs/screenshot-light.png)
 
 </details>
+
+## One workspace, from source to release
+
+| Build & package | Customize | Distribute | Manage & automate |
+| --- | --- | --- | --- |
+| Xcode projects and Swift packages; IPA, DMG and ZIP exports | Set your built app’s icon and display name; re-sign where supported | Local folders, iCloud Drive or accessible mounted network shares; connected iPhone installation | GitHub commits, pushes, repository publishing, Actions and releases; scheduled builds and CLI automation |
+
+Choose any writable output folder on your Mac, including external drives and mounted file-server shares. iCloud is optional. Remote services that are not mounted as folders require a separate transfer workflow.
 
 ## From Xcode to your iPhone — without TestFlight
 
