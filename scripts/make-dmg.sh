@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds a Release .app and packages it two ways into dist/:
-#   1. iOSBuildManager-<version>.dmg     — branded drag-to-Applications installer
-#   2. iOSBuildManager-<version>.app.zip — standalone app to run directly
+#   1. Buildlume-<version>.dmg     — branded drag-to-Applications installer
+#   2. Buildlume-<version>.app.zip — standalone app to run directly
 #
 # The DMG's background/icon layout is built with dmgbuild (pure Python), which
 # writes the .DS_Store bytes directly instead of driving Finder's GUI via
@@ -16,17 +16,17 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
-PROJECT="$ROOT/iOSBuildManager/iOSBuildManager.xcodeproj"
-SCHEME="iOSBuildManager"
-APP_NAME="iOSBuildManager"
-VOL_NAME="iOS Build Manager"
+PROJECT="$ROOT/Buildlume/Buildlume.xcodeproj"
+SCHEME="Buildlume"
+APP_NAME="Buildlume"
+VOL_NAME="Buildlume"
 DERIVED="$ROOT/build/dmg-derived"
 DIST="$ROOT/dist"
 VENV="$ROOT/build/.dmgbuild-venv"
 
 # Version from the app's source of truth.
 VERSION="$(sed -n 's/.*static let version: String = "\(.*\)".*/\1/p' \
-  "$ROOT/iOSBuildManager/iOSBuildManager/Models/AppVersion.swift")"
+  "$ROOT/Buildlume/Buildlume/Models/AppVersion.swift")"
 VERSION="${VERSION:-0.0.0}"
 
 echo "==> Building $APP_NAME $VERSION (Release)…"
@@ -56,7 +56,7 @@ fi
 # --- Background image for the DMG window ---
 echo "==> Rendering DMG background…"
 BACKGROUND="$ROOT/build/dmg-background.png"
-APP_ICON="$ROOT/iOSBuildManager/iOSBuildManager/Resources/Assets.xcassets/AppIcon.appiconset/icon_256.png"
+APP_ICON="$ROOT/Buildlume/Buildlume/Resources/Assets.xcassets/AppIcon.appiconset/icon_256.png"
 swift "$ROOT/scripts/render_dmg_background.swift" "$BACKGROUND" "$APP_ICON" >/dev/null
 
 # --- Build the DMG ---

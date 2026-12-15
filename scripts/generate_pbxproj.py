@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates iOSBuildManager.xcodeproj/project.pbxproj deterministically.
+"""Generates Buildlume.xcodeproj/project.pbxproj deterministically.
 
 Run:  python3 scripts/generate_pbxproj.py
 Re-run any time Swift files are added/removed.
@@ -9,10 +9,10 @@ import os
 import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROJ_DIR = os.path.join(ROOT, "iOSBuildManager", "iOSBuildManager.xcodeproj")
+PROJ_DIR = os.path.join(ROOT, "Buildlume", "Buildlume.xcodeproj")
 PBXPROJ = os.path.join(PROJ_DIR, "project.pbxproj")
 
-SRC_ROOT = "iOSBuildManager"  # folder under the .xcodeproj's parent containing sources
+SRC_ROOT = "Buildlume"  # folder under the .xcodeproj's parent containing sources
 
 
 def uid(key: str) -> str:
@@ -56,17 +56,17 @@ GROUPS = [
                "ProjectIconBadge.swift"], VIEWS_SUB),
 ]
 
-TOP_FILES = ["iOSBuildManagerApp.swift"]
-RES_FILES = ["Assets.xcassets", "iosbuild.py"]  # lives in Resources/
+TOP_FILES = ["BuildlumeApp.swift"]
+RES_FILES = ["Assets.xcassets", "iosbuild.py", "buildlume.py"]  # lives in Resources/
 
-PRODUCT_NAME = "iOSBuildManager"
+PRODUCT_NAME = "Buildlume"
 BUNDLE_ID = "com.yambn.iOSBuildManager"
-ENTITLEMENTS = "iOSBuildManager/iOSBuildManager.entitlements"
-INFOPLIST = "iOSBuildManager/Info.plist"
+ENTITLEMENTS = "Buildlume/Buildlume.entitlements"
+INFOPLIST = "Buildlume/Info.plist"
 
 # Unit test target (hosted in the app so @testable import works).
-TEST_TARGET_NAME = "iOSBuildManagerTests"
-TEST_ROOT = "iOSBuildManagerTests"  # sibling folder of SRC_ROOT
+TEST_TARGET_NAME = "BuildlumeTests"
+TEST_ROOT = "BuildlumeTests"  # sibling folder of SRC_ROOT
 TEST_FILES = ["ParsingTests.swift", "PackagingTests.swift", "AppModelTests.swift", "BuildQueueTests.swift"]
 TEST_BUNDLE_ID = "com.yambn.iOSBuildManagerTests"
 
@@ -429,12 +429,12 @@ def main():
         "INFOPLIST_KEY_LS_APPLICATION_CATEGORY_TYPE": "public.app-category.developer-tools",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Local-only developer tool. No analytics, no tracking.",
         "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/../Frameworks",
-        "MARKETING_VERSION": "1.8.0",
+        "MARKETING_VERSION": "1.9.0",
         "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE_ID,
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "SWIFT_EMIT_LOC_STRINGS": "YES",
         "SWIFT_VERSION": "6.0",
-        "CURRENT_PROJECT_VERSION": "13",
+        "CURRENT_PROJECT_VERSION": "14",
     }
     target_debug = dict(common_target)
     target_release = dict(common_target)
@@ -450,10 +450,10 @@ def main():
         "BUNDLE_LOADER": "$(TEST_HOST)",
         "CODE_SIGN_IDENTITY": "-",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "13",
+        "CURRENT_PROJECT_VERSION": "14",
         "GENERATE_INFOPLIST_FILE": "YES",
         "MACOSX_DEPLOYMENT_TARGET": "13.0",
-        "MARKETING_VERSION": "1.8.0",
+        "MARKETING_VERSION": "1.9.0",
         "PRODUCT_BUNDLE_IDENTIFIER": TEST_BUNDLE_ID,
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "SWIFT_EMIT_LOC_STRINGS": "NO",

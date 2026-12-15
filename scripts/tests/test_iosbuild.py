@@ -8,7 +8,7 @@ import tempfile
 import unittest
 import uuid
 
-CLI = Path(__file__).resolve().parents[2] / 'iOSBuildManager/iOSBuildManager/Resources/iosbuild.py'
+CLI = Path(__file__).resolve().parents[2] / 'Buildlume/Buildlume/Resources/iosbuild.py'
 spec = importlib.util.spec_from_file_location('iosbuild', CLI)
 cli = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cli)

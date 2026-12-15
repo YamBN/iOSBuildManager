@@ -1,25 +1,34 @@
-<p align="center"><img src="docs/brand/buildlume-icon.png" width="108" height="108" alt="Buildlume logo"></p>
+<div align="center">
+
+<img src="docs/brand/buildlume-icon.png" width="128" alt="Buildlume logo">
 
 # Buildlume
 
-**From code to app.**
+### From code to app.
 
-*Formerly iOS Build Manager. The current release and its files still use the original name.*
+**Native build automation for macOS.**<br>
+Build Xcode projects, package iOS and Mac apps, and automate your workflow — from a native interface or your coding agent.
 
-A free, open-source native macOS app for building, packaging and managing your own iOS and Mac apps. Run a build from the dashboard, a schedule or your coding agent — and collect the resulting artifact in one place.
+[![Download](https://img.shields.io/github/v/release/YamBN/Buildlume?style=flat-square&label=Download%20for%20macOS&color=1762bb)](https://github.com/YamBN/Buildlume/releases/latest)
+[![License](https://img.shields.io/github/license/YamBN/Buildlume?style=flat-square&color=64748b)](LICENSE)
+[![CI](https://github.com/YamBN/Buildlume/actions/workflows/ci.yml/badge.svg)](https://github.com/YamBN/Buildlume/actions/workflows/ci.yml)
 
-[Website](https://yambn.github.io/iOSBuildManager/) · [Download for macOS](https://github.com/YamBN/iOSBuildManager/releases/latest) · [Quick start](#quick-start) · [Automate with a coding agent](docs/automation-queue.md) · [Changelog](CHANGELOG.md)
+[Website](https://yambn.github.io/Buildlume/) · [Download](https://github.com/YamBN/Buildlume/releases/latest) · [Quick start](#quick-start) · [CLI guide](docs/automation-queue.md) · [Changelog](CHANGELOG.md)
 
-macOS 13+ · Xcode required · MIT license
+macOS 13+ · Full Xcode required · Free and open source
 
-![Dashboard example from iOS Build Manager in dark mode](docs/screenshot-dark.png)
+</div>
+
+![Dashboard preview from version 1.8.0](docs/screenshot-dark.png)
 
 <details>
-<summary>See the light appearance</summary>
+<summary>Light appearance</summary>
 
-![Dashboard example from iOS Build Manager in light mode](docs/screenshot-light.png)
+![Dashboard preview in light mode](docs/screenshot-light.png)
 
 </details>
+
+> Buildlume is the new name of iOS Build Manager. Existing settings, build history and queue use the original storage identifiers for compatibility. Quit the old app before installing Buildlume, and remove the old app from Applications to avoid duplicate copies.
 
 ## Why Buildlume?
 
@@ -36,8 +45,8 @@ Using an Apple Personal Team? Provisioning profiles expire after seven days. Sch
 
 ## Quick start
 
-1. [Download the latest release](https://github.com/YamBN/iOSBuildManager/releases/latest), or [build from source](#build-it-yourself).
-2. Install full Xcode and open the app (current release: iOS Build Manager).
+1. [Download the latest release](https://github.com/YamBN/Buildlume/releases/latest), or [build from source](#build-it-yourself).
+2. Install full Xcode and open the app.
 3. In Settings → General, choose a project or workspace, then choose its scheme.
 4. Select the build destination and output directory, then select **Create Build**.
 5. Open the artifact in your build history or output folder. Installation depends on the target and signing configuration.
@@ -98,11 +107,11 @@ An agent can submit a build, wait for the result and report the exact artifact p
 
 ## Install
 
-**Download a release** from the [Releases page](https://github.com/YamBN/iOSBuildManager/releases):
+**Download a release** from the [Releases page](https://github.com/YamBN/Buildlume/releases):
 
-- **`iOSBuildManager-<version>.dmg`** — open it and drag **iOS Build Manager**
+- **`Buildlume-<version>.dmg`** — open it and drag **Buildlume**
   into the **Applications** folder. The standard macOS install.
-- **`iOSBuildManager-<version>.app.zip`** — unzip and double-click the app to
+- **`Buildlume-<version>.app.zip`** — unzip and double-click the app to
   run it directly, no install needed.
 
 > **Distribution note:** the current downloadable application is ad-hoc signed and is not Apple-notarized. macOS may restrict opening it. Download only from the official repository releases and review the source or build it yourself if you prefer.
@@ -110,12 +119,12 @@ An agent can submit a build, wait for the result and report the exact artifact p
 ### Build it yourself
 
 ```bash
-git clone https://github.com/YamBN/iOSBuildManager.git
-cd iOSBuildManager
-./scripts/make-dmg.sh          # → dist/iOSBuildManager-<version>.dmg + .app.zip
+git clone https://github.com/YamBN/Buildlume.git
+cd Buildlume
+./scripts/make-dmg.sh          # → dist/Buildlume-<version>.dmg + .app.zip
 ```
 
-Or open `iOSBuildManager/iOSBuildManager.xcodeproj` in Xcode and hit ⌘R.
+Or open `Buildlume/Buildlume.xcodeproj` in Xcode and hit ⌘R.
 
 ## How the IPA is built
 
@@ -159,11 +168,11 @@ automation (SideStore VPN → Refresh All → VPN off) on a weekly schedule.
 ## Project structure
 
 ```
-iOSBuildManager/
-├── iOSBuildManager/               # Xcode project root
-│   ├── iOSBuildManager/           # App sources (App/Models/Services/Theme/Views)
-│   ├── iOSBuildManagerTests/      # Unit tests
-│   └── iOSBuildManager.xcodeproj  # GENERATED — see below
+Buildlume/
+├── Buildlume/               # Xcode project root
+│   ├── Buildlume/           # App sources (App/Models/Services/Theme/Views)
+│   ├── BuildlumeTests/      # Unit tests
+│   └── Buildlume.xcodeproj  # GENERATED — see below
 ├── scripts/
 │   ├── generate_pbxproj.py        # Generates the .xcodeproj + shared scheme
 │   └── package-ipa.sh             # Standalone packaging helper
@@ -186,7 +195,7 @@ PRs welcome — please read [CONTRIBUTING.md](CONTRIBUTING.md) first (the
 generated-project workflow is unusual). Run the tests with:
 
 ```bash
-cd iOSBuildManager && xcodebuild -scheme iOSBuildManager test
+cd Buildlume && xcodebuild -scheme Buildlume test
 ```
 
 ## License

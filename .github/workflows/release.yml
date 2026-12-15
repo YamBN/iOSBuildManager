@@ -30,15 +30,19 @@ jobs:
           if section is None:
               raise SystemExit("Missing changelog entry for " + tag)
           notes = section.split("\n", 1)[1].strip()
-          notes = notes.replace("(docs/automation-queue.md)", "(https://github.com/YamBN/iOSBuildManager/blob/" + tag + "/docs/automation-queue.md)")
+          notes = notes.replace("(docs/automation-queue.md)", "(https://github.com/YamBN/Buildlume/blob/" + tag + "/docs/automation-queue.md)")
           Path("release-notes.md").write_text(notes + "\n")
           PY
+
+      - name: Checksums
+        run: cd dist && shasum -a 256 Buildlume-*.dmg Buildlume-*.app.zip > SHA256SUMS.txt
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            dist/iOSBuildManager-*.dmg
-            dist/iOSBuildManager-*.app.zip
+            dist/Buildlume-*.dmg
+            dist/Buildlume-*.app.zip
+            dist/SHA256SUMS.txt
           body_path: release-notes.md
           fail_on_unmatched_files: true

@@ -1,3 +1,3 @@
 # Buildlume identity
 
-Buildlume is the new public-facing name for iOS Build Manager. Use the original geometric blue icon in this directory with the wordmark **Buildlume** and tagline **From code to app.** Do not use any Apple logo or imply an Apple endorsement. Marketing should be transparent that current release assets still bear the original name. The native icon and display-name changes are intentionally deferred until macOS upgrade and signing verification. Existing product identifiers, storage, launch agents and CLI paths remain unchanged.
+Buildlume is the native macOS product name, previously iOS Build Manager. The geometric blue icon, wordmark **Buildlume**, and tagline **From code to app.** are used throughout the app, installer, website and repository. Do not imply Apple endorsement. Persistent bundle, keychain, scheduler and storage identifiers intentionally remain stable for upgrades.

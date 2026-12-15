@@ -11,7 +11,7 @@ with Xcode's command-line tools).
 After installing/opening the updated app, the CLI is inside its bundle:
 
 ```sh
-CLI='/Applications/iOSBuildManager.app/Contents/Resources/iosbuild.py'
+CLI='/Applications/Buildlume.app/Contents/Resources/buildlume.py'
 python3 "$CLI" projects
 python3 "$CLI" enqueue \
   --project '/absolute/path/MyApp.xcodeproj' \
@@ -23,7 +23,7 @@ python3 "$CLI" enqueue \
 The reply is JSON: `{"id":"...","state":"submitted"}`. `submitted` means the
 command is safely in the inbox, not that validation or a build has succeeded.
 The CLI opens the installed app in the background. If launch fails it reports a
-warning and leaves the request on disk. Use `--app '/path/to/iOSBuildManager.app'`
+warning and leaves the request on disk. Use `--app '/path/to/Buildlume.app'`
 before the subcommand to select a development copy, or `--no-launch` if it is
 already running. An older installed app cannot consume these commands.
 
@@ -117,8 +117,8 @@ its schedule was configured; reapply schedule settings after moving it.
 
 ## Suggested instructions for coding agents
 
-> To package this project, use the installed iOS Build Manager's bundled
-> `iosbuild.py enqueue` command with this project's absolute Xcode path, scheme,
+> To package this project, use the installed Buildlume's bundled
+> `buildlume.py enqueue` command with this project's absolute Xcode path, scheme,
 > output root and a fresh request UUID. Store the returned job ID. Check `status`
 > or `wait`; only report success when `state` is `succeeded`, and return the exact
 > `artifactPath`. Retry a lost submission with the same request UUID. Do not use
@@ -130,9 +130,9 @@ its schedule was configured; reapply schedule settings after moving it.
 ```sh
 python3 -m unittest discover -s scripts/tests -v
 python3 scripts/generate_pbxproj.py
-plutil -lint iOSBuildManager/iOSBuildManager.xcodeproj/project.pbxproj
-xcodebuild -project iOSBuildManager/iOSBuildManager.xcodeproj \
-  -scheme iOSBuildManager -configuration Debug \
+plutil -lint Buildlume/Buildlume.xcodeproj/project.pbxproj
+xcodebuild -project Buildlume/Buildlume.xcodeproj \
+  -scheme Buildlume -configuration Debug \
   -derivedDataPath /absolute/path/to/external/DerivedData test
 ```
 
