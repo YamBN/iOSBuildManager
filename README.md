@@ -1,6 +1,8 @@
-# iOS Build Manager
+# Buildlume
 
-**From Xcode project to installable app.**
+**From code to app.**
+
+*Formerly iOS Build Manager. The current release and its files still use the original name.*
 
 A free, open-source native macOS app for building, packaging and managing your own iOS and Mac apps. Run a build from the dashboard, a schedule or your coding agent — and collect the resulting artifact in one place.
 
@@ -8,20 +10,20 @@ A free, open-source native macOS app for building, packaging and managing your o
 
 macOS 13+ · Xcode required · MIT license
 
-![iOS Build Manager dashboard in dark mode](docs/screenshot-dark.png)
+![Dashboard example from iOS Build Manager in dark mode](docs/screenshot-dark.png)
 
 <details>
 <summary>See the light appearance</summary>
 
-![iOS Build Manager dashboard in light mode](docs/screenshot-light.png)
+![Dashboard example from iOS Build Manager in light mode](docs/screenshot-light.png)
 
 </details>
 
-## Why iOS Build Manager?
+## Why Buildlume?
 
 When you develop apps for your own iPhone, building the project is only part of the job. You also need to manage signing, create an IPA, find the latest build and repeat the process as development continues.
 
-iOS Build Manager brings these steps together:
+Buildlume brings these steps together:
 
 - **Build:** select an Xcode project and scheme, and follow the live build.
 - **Package:** export an IPA for iOS, or a DMG or ZIP for a Mac app.
@@ -33,7 +35,7 @@ Using an Apple Personal Team? Provisioning profiles expire after seven days. Sch
 ## Quick start
 
 1. [Download the latest release](https://github.com/YamBN/iOSBuildManager/releases/latest), or [build from source](#build-it-yourself).
-2. Install full Xcode and open iOS Build Manager.
+2. Install full Xcode and open the app (current release: iOS Build Manager).
 3. In Settings → General, choose a project or workspace, then choose its scheme.
 4. Select the build destination and output directory, then select **Create Build**.
 5. Open the artifact in your build history or output folder. Installation depends on the target and signing configuration.
@@ -52,9 +54,9 @@ An agent can submit a build, wait for the result and report the exact artifact p
 - **One-click builds** of a configured `.xcodeproj` / `.xcworkspace`, with scheme
   detection (`xcodebuild -list`) and live log streaming
 - **IPA packaging** — `Payload/App.app` → zip, versioned names
-  (`MyApp-1.2.3-45.ipa`) plus an always-current `latest.ipa`
+  (`MyApp-1.2.3-45.ipa`) plus a `latest.ipa` reference within the relevant output
 - **iCloud Drive output** (default `~/Library/Mobile Documents/…/iOS Builds`)
-  so the IPA is reachable from your phone
+  so an IPA can be accessible from your phone once iCloud has synced
 - **Profiles** — scans installed provisioning profiles, shows team + expiry,
   imports `.mobileprovision` files
 - **Certificates** — lists keychain signing identities with real expiry dates,
