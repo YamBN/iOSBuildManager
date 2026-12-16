@@ -1,0 +1,24 @@
+name: Bug report
+description: Report a reproducible Buildlume problem
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: Buildlume, macOS and Xcode versions
+      placeholder: Buildlume 1.10.0, macOS version, Xcode version
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps and expected result
+      description: Include project type, platform and relevant operation.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened
+      description: Include the failing phase and a short, redacted log excerpt if available. Remove personal paths, account and team details, device identifiers, private repository names and credentials.
+    validations:
+      required: true

@@ -8,7 +8,7 @@
 
 **Native build automation for macOS.**<br>
 Your native macOS workspace for building, customizing, packaging and distributing Apple apps.<br>
-Test your iOS apps without TestFlight, automate builds, choose where artifacts go, and manage GitHub repositories — all from one app.
+Discover Xcode projects, inspect signing, export IPA, DMG or ZIP, and deliver builds to files, devices or GitHub.
 
 [![Download](https://img.shields.io/github/v/release/YamBN/Buildlume?style=flat-square&label=Download%20for%20macOS&color=1762bb)](https://github.com/YamBN/Buildlume/releases/latest)
 [![License](https://img.shields.io/github/license/YamBN/Buildlume?style=flat-square&color=64748b)](LICENSE)
@@ -67,13 +67,15 @@ Using an Apple Personal Team? Provisioning profiles expire after seven days. Sch
 4. Select the build destination and output directory, then select **Create Build**.
 5. Open the artifact in your build history or output folder. Installation depends on the target and signing configuration.
 
+For target-specific appearance settings, multiple delivery destinations and retry receipts, use **GitHub & Distribution**. Read the [workspace guide](docs/workspaces.md).
+
 ## Built for people and coding agents
 
 Submit jobs through the bundled Python CLI instead of automating clicks. Manual, scheduled and CLI jobs share one durable queue with per-request output folders and status receipts. The build engine runs jobs sequentially.
 
 An agent can submit a build, wait for the result and report the exact artifact path. Retrying a submission with its original request ID prevents duplicate work. A successful receipt indicates that the local artifact was created; it does not establish that iCloud finished syncing or that an iPhone accepted the installation.
 
-[Read the CLI guide, examples and recovery behavior →](docs/automation-queue.md)
+[CLI reference](docs/automation-queue.md) · [Tutorial: Verify the output of an agent-triggered build](docs/local-build-receipts.md)
 
 ## Capabilities
 
@@ -130,12 +132,11 @@ An agent can submit a build, wait for the result and report the exact artifact p
 
 **Download a release** from the [Releases page](https://github.com/YamBN/Buildlume/releases):
 
-- **`Buildlume-<version>.dmg`** — open it and drag **Buildlume**
-  into the **Applications** folder. The standard macOS install.
-- **`Buildlume-<version>.app.zip`** — unzip and double-click the app to
-  run it directly, no install needed.
+- **`Buildlume-<version>.dmg`** — open the disk image and drag Buildlume into Applications.
+- **`Buildlume-<version>.app.zip`** — extract the app.
+- **`SHA256SUMS.txt`** — compare the archive you downloaded with the checksum for its filename. In the download folder, use `shasum -a 256 Buildlume-<version>.dmg` or the equivalent ZIP filename. If you download both archives, use `shasum -a 256 -c SHA256SUMS.txt`.
 
-> **Distribution note:** the current downloadable application is ad-hoc signed and is not Apple-notarized. macOS may restrict opening it. Download only from the official repository releases and review the source or build it yourself if you prefer.
+The current downloadable app is ad-hoc signed and Apple has not notarized it. macOS may prevent it from opening. You can build and run the project in Xcode using the steps below.
 
 ### Build it yourself
 
