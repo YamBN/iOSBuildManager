@@ -1,5 +1,46 @@
 import SwiftUI
 
+struct SavedBuildLog: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let build: BuildRecord
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(build.projectName).font(.headline)
+                    Text(build.date.formatted(date: .abbreviated, time: .shortened))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                StatusBadge(status: build.status)
+            }
+            Divider()
+            ScrollView {
+                Text(verbatim: build.log ?? "")
+                    .font(.system(.callout, design: .monospaced))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+            HStack {
+                if let request = build.requestID, model.canOpenDistributionRequest(request) {
+                    Button("Delivery Details") {
+                        dismiss()
+                        model.openDistributionRequest(request)
+                    }
+                }
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(18)
+        .frame(minWidth: 640, idealWidth: 780, minHeight: 400, idealHeight: 560)
+    }
+}
+
 struct LogsView: View {
     @EnvironmentObject private var engine: BuildEngine
     @EnvironmentObject private var model: AppModel
@@ -34,6 +75,9 @@ struct LogsView: View {
             }
             Spacer()
             StatusBadge(status: engine.status)
+            if let request = engine.currentRequestID, model.canOpenDistributionRequest(request) {
+                Button("Delivery Details") { model.openDistributionRequest(request) }
+            }
         }
         .padding(16)
     }

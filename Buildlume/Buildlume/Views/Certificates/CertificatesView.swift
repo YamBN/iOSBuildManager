@@ -2,7 +2,6 @@ import SwiftUI
 
 struct CertificatesView: View {
     @EnvironmentObject private var certificates: CertificateStore
-    @State private var showingImportSheet = false
 
     var body: some View {
         ScrollView {
@@ -14,9 +13,6 @@ struct CertificatesView: View {
         }
         .navigationTitle("Certificates")
         .task { await certificates.refresh() }
-        .sheet(isPresented: $showingImportSheet) {
-            ImportCertificateSheet(store: certificates)
-        }
     }
 
     private var header: some View {
@@ -35,7 +31,7 @@ struct CertificatesView: View {
                 HStack {
                     SectionHeader(title: "Certificates", systemImage: "checkmark.seal")
                     Spacer()
-                    if certificates.isRefreshing {
+                    if certificates.isRefreshing || certificates.isImporting {
                         ProgressView().controlSize(.small)
                     } else {
                         Button {
@@ -47,16 +43,19 @@ struct CertificatesView: View {
                         .controlSize(.small)
                     }
                     Button {
-                        showingImportSheet = true
+                        Task { await certificates.importCertificate() }
                     } label: {
                         Label("Import Certificate", systemImage: "plus")
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
+                    .disabled(certificates.isRefreshing || certificates.isImporting)
                 }
 
                 if let err = certificates.lastError {
                     Text(err).font(.caption).foregroundStyle(.red)
+                } else if let message = certificates.importMessage {
+                    Text(message).font(.caption).foregroundStyle(.secondary)
                 }
 
                 if certificates.identities.isEmpty {
@@ -109,46 +108,5 @@ struct CertificatesView: View {
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(color.opacity(0.16), in: Capsule())
             .foregroundStyle(color)
-    }
-}
-
-private struct ImportCertificateSheet: View {
-    @ObservedObject var store: CertificateStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var password: String = ""
-    @State private var isImporting = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Import Certificate")
-                .font(.headline)
-            Text("If you're importing a .p12/.pfx file, enter its password. Leave blank for .cer/.pem files.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            SecureField("Password (optional)", text: $password)
-                .textFieldStyle(.roundedBorder)
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                Button {
-                    isImporting = true
-                    Task {
-                        await store.importCertificate(password: password)
-                        isImporting = false
-                        dismiss()
-                    }
-                } label: {
-                    if isImporting {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Text("Choose File…")
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(isImporting)
-            }
-        }
-        .padding(20)
-        .frame(width: 360)
     }
 }

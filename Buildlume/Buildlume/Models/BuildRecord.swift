@@ -16,6 +16,32 @@ struct BuildRecord: Codable, Identifiable, Hashable, Sendable {
     var appPath: String?
     var durationSeconds: Double
     var log: String?
+    var requestID: UUID?
+    var appearanceKey: String?
+    var releaseArtifact: ReleaseArtifact?
+
+    struct ReleaseArtifact: Codable, Hashable, Sendable {
+        let checkout: GitService.ReleaseCheckout
+        let sha256: String
+
+        @MainActor
+        func withVerifiedPackage<Value>(at url: URL, perform: (URL) async throws -> Value) async throws -> Value {
+            try await DistributionService.withArtifactSnapshot(url) { snapshot in
+                guard try await DistributionService.sha256(snapshot) == sha256 else {
+                    throw BuildError.generic("The package no longer matches the saved build.")
+                }
+                return try await perform(snapshot)
+            }
+        }
+    }
+
+    func verifiedReleaseArtifact(for projectID: UUID, plan: DistributionPlan) throws -> ReleaseArtifact {
+        guard projectId == projectID, status == .success, let releaseArtifact,
+              releaseArtifact.checkout.matches(repository: plan.repository, revision: plan.expectedRevision) else {
+            throw BuildError.generic("Choose a build with a verified package from this repository and commit.")
+        }
+        return releaseArtifact
+    }
 
     var formattedSize: String {
         ByteCountFormatter.string(fromByteCount: sizeBytes, countStyle: .file)

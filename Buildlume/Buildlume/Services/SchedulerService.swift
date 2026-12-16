@@ -63,10 +63,10 @@ enum SchedulerService {
         let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
         try data.write(to: AppPaths.launchAgentURL, options: .atomic)
 
-        _ = try await ShellRunner.collect(
+        for try await _ in ShellRunner.stream(
             command: "/bin/launchctl",
             arguments: ["load", "-w", AppPaths.launchAgentURL.path]
-        )
+        ) {}
     }
 
     /// Builds the launchd trigger keys for the chosen frequency.

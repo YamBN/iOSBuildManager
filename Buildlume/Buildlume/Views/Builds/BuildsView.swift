@@ -5,6 +5,9 @@ struct BuildsView: View {
     @EnvironmentObject private var model: AppModel
 
     @State private var search: String = ""
+    @State private var confirmResume = false
+    @State private var showAllRequests = false
+    @State private var queueActionError: String?
 
     private var filtered: [BuildRecord] {
         guard !search.isEmpty else { return history.builds }
@@ -23,12 +26,18 @@ struct BuildsView: View {
                 Text(error).foregroundStyle(.red).padding(8)
             }
             if model.buildQueue.state.paused {
-                Text("Queue paused after an interrupted build. Check for active build processes, then use the CLI resume command.")
-                    .foregroundStyle(.orange).padding(8)
+                HStack {
+                    Label("Queue paused after an interruption", systemImage: "pause.circle")
+                        .foregroundStyle(.orange)
+                    Spacer()
+                    Button("Resume Queue…") { confirmResume = true }
+                        .disabled(!model.buildQueue.acceptsCommands)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
             }
-            if model.buildQueue.pendingCount > 0 {
-                Text("\(model.buildQueue.pendingCount) build(s) waiting in the queue")
-                    .font(.callout).padding(8)
+            if let queueActionError {
+                Text(queueActionError).foregroundStyle(.red).textSelection(.enabled).padding(8)
             }
             queueSummary
             Divider()
@@ -36,34 +45,90 @@ struct BuildsView: View {
         }
         .navigationTitle("Builds")
         .searchable(text: $search, placement: .toolbar, prompt: "Search builds")
+        .confirmationDialog("Resume the interrupted queue?", isPresented: $confirmResume, titleVisibility: .visible) {
+            Button("Resume Queue") {
+                do {
+                    try model.resumeBuildQueue()
+                    queueActionError = nil
+                } catch { queueActionError = error.localizedDescription }
+            }
+        } message: {
+            Text("Check that the previous build and delivery processes have stopped before resuming.")
+        }
+        .sheet(isPresented: $showAllRequests) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Build Queue").font(.headline)
+                if let queueActionError {
+                    Text(queueActionError).foregroundStyle(.red).textSelection(.enabled)
+                }
+                List(model.buildQueue.state.requestsForInspection) { request in
+                    queueRow(request)
+                }
+                HStack {
+                    Spacer()
+                    Button("Done") { showAllRequests = false }.keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(16)
+            .frame(minWidth: 580, minHeight: 360)
+        }
     }
 
     @ViewBuilder
     private var queueSummary: some View {
-        let jobs = model.buildQueue.state.jobs.filter { $0.request.action == "enqueue" }.suffix(5)
-        if !jobs.isEmpty {
+        let requests = model.buildQueue.state.requestsForInspection
+        if !requests.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Recent queue requests").font(.caption.weight(.semibold))
-                ForEach(Array(jobs.reversed())) { job in
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(job.project?.name ?? job.request.scheme ?? "Build request")
-                            if let error = job.error {
-                                Text(error).font(.caption).foregroundStyle(.red).lineLimit(2)
-                            }
-                        }
-                        Spacer()
-                        Text(job.state.capitalized).foregroundStyle(.secondary)
-                        if let path = job.artifactPath {
-                            Button("Reveal") { FinderActions.reveal(URL(fileURLWithPath: path)) }
-                        }
+                HStack {
+                    Text("Build Queue").font(.caption.weight(.semibold))
+                    Spacer()
+                    if requests.count > 5 {
+                        Button("All Requests…") { showAllRequests = true }
                     }
-                    .font(.caption)
                 }
+                ForEach(requests.prefix(5)) { job in queueRow(job) }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
+    }
+
+    private func queueRow(_ job: QueuedBuild) -> some View {
+        let original = job.request.targetId ?? job.id
+        return HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(job.project?.name ?? job.request.scheme ?? "Build request")
+                if job.request.action == "retry-delivery" {
+                    Text("Delivery Retry").foregroundStyle(.secondary)
+                }
+                if let error = job.error {
+                    Text(error).foregroundStyle(.red).lineLimit(2)
+                }
+            }
+            Spacer()
+            Text(job.state.capitalized).foregroundStyle(.secondary)
+            if model.canOpenDistributionRequest(original) {
+                Button("Delivery Details") {
+                    showAllRequests = false
+                    model.openDistributionRequest(original)
+                }
+            }
+            if let path = job.artifactPath {
+                Button("Reveal") { FinderActions.reveal(URL(fileURLWithPath: path)) }
+            }
+            if ["queued", "running"].contains(job.state) {
+                Button("Cancel") {
+                    do {
+                        try model.cancelBuildRequest(job.id)
+                        queueActionError = nil
+                    } catch { queueActionError = error.localizedDescription }
+                }
+                .disabled(!model.buildQueue.acceptsCommands)
+                .accessibilityLabel("Cancel " + (job.project?.name ?? job.request.scheme ?? "build request"))
+            }
+        }
+        .font(.caption)
+        .buttonStyle(.borderless)
     }
 
     private var header: some View {
@@ -71,9 +136,6 @@ struct BuildsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(history.builds.count) build(s)")
                     .font(.headline)
-                Text("Tap a row to reveal it in Finder.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             Spacer()
             Button(role: .destructive) {
@@ -123,10 +185,12 @@ struct BuildsView: View {
                             Button(role: .destructive) {
                                 history.remove(build, deleteFile: false)
                             } label: { Label("Remove", systemImage: "trash") }
-                            Button {
-                                FinderActions.reveal(build.outputURL)
-                            } label: { Label("Reveal", systemImage: "finder") }
-                            .tint(.blue)
+                            if build.status == .success {
+                                Button {
+                                    FinderActions.reveal(build.outputURL)
+                                } label: { Label("Reveal", systemImage: "finder") }
+                                .tint(.blue)
+                            }
                         }
                 }
             }
@@ -136,19 +200,30 @@ struct BuildsView: View {
 
     @ViewBuilder
     private func contextMenu(for build: BuildRecord) -> some View {
-        Button { FinderActions.reveal(build.outputURL) } label: { Label("Reveal in Finder", systemImage: "finder") }
-        Button { FinderActions.copyPath(build.outputURL) } label: { Label("Copy Path", systemImage: "doc.on.doc") }
+        if let request = build.requestID, model.canOpenDistributionRequest(request) {
+            Button { model.openDistributionRequest(request) } label: { Label("Delivery Details", systemImage: "shippingbox") }
+        }
+        if let log = build.log, !log.isEmpty {
+            Button { model.inspectedBuildLog = build } label: { Label("View Build Log", systemImage: "scroll") }
+        }
+        if build.status == .success {
+            Button { FinderActions.reveal(build.outputURL) } label: { Label("Reveal in Finder", systemImage: "finder") }
+            Button { FinderActions.copyPath(build.outputURL) } label: { Label("Copy Path", systemImage: "doc.on.doc") }
+        }
         Divider()
         Button(role: .destructive) {
             history.remove(build, deleteFile: false)
         } label: { Label("Remove from History", systemImage: "trash") }
-        Button(role: .destructive) {
-            history.remove(build, deleteFile: true)
-        } label: { Label("Remove & Delete IPA", systemImage: "trash.slash") }
+        if build.status == .success {
+            Button(role: .destructive) {
+                history.remove(build, deleteFile: true)
+            } label: { Label("Remove & Delete Artifact", systemImage: "trash.slash") }
+        }
     }
 }
 
 private struct BuildRow: View {
+    @EnvironmentObject private var model: AppModel
     let build: BuildRecord
 
     var body: some View {
@@ -165,11 +240,13 @@ private struct BuildRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Text(build.outputURL.lastPathComponent)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                if build.status == .success {
+                    Text(build.outputURL.lastPathComponent)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
 
             Spacer()
@@ -183,17 +260,27 @@ private struct BuildRow: View {
 
             StatusBadge(status: build.status, compact: true)
 
-            Button { FinderActions.reveal(build.outputURL) } label: {
-                Image(systemName: "finder")
+            if let log = build.log, !log.isEmpty {
+                Button { model.inspectedBuildLog = build } label: {
+                    Image(systemName: "scroll")
+                }
+                .buttonStyle(.borderless)
+                .help("View Build Log")
+                .accessibilityLabel("View Build Log")
             }
-            .buttonStyle(.borderless)
-            .help("Reveal in Finder")
+            if build.status == .success {
+                Button { FinderActions.reveal(build.outputURL) } label: {
+                    Image(systemName: "finder")
+                }
+                .buttonStyle(.borderless)
+                .help("Reveal in Finder")
 
-            Button { FinderActions.copyPath(build.outputURL) } label: {
-                Image(systemName: "doc.on.doc")
+                Button { FinderActions.copyPath(build.outputURL) } label: {
+                    Image(systemName: "doc.on.doc")
+                }
+                .buttonStyle(.borderless)
+                .help("Copy path")
             }
-            .buttonStyle(.borderless)
-            .help("Copy path")
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())

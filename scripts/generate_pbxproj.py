@@ -26,11 +26,11 @@ VIEWS_SUB = [
     ("Dashboard", ["DashboardView.swift"]),
     ("Builds", ["BuildsView.swift"]),
     ("Devices", ["DevicesView.swift"]),
-    ("Profiles", ["ProfilesView.swift"]),
+    ("Profiles", ["ProfilesView.swift", "ProjectInventoryView.swift"]),
     ("Certificates", ["CertificatesView.swift"]),
     ("Settings", ["SettingsView.swift"]),
     ("Appearance", ["AppearanceView.swift"]),
-    ("GitHub", ["GitHubView.swift"]),
+    ("GitHub", ["GitHubView.swift", "DistributionWorkspace.swift"]),
     ("Logs", ["LogsView.swift"]),
 ]
 
@@ -50,7 +50,7 @@ GROUPS = [
                   "AppIconExtractor.swift", "MacPackager.swift", "SwiftPackageService.swift",
                   "BrandingStore.swift", "KeychainService.swift", "GitHubAuthService.swift",
                   "GitHubService.swift", "GitService.swift", "GitHubStore.swift",
-                  "BuildBrandingService.swift"], []),
+                  "BuildBrandingService.swift", "DistributionService.swift", "ProjectDiscovery.swift", "SigningProjectEditor.swift", "AppIconCatalog.swift"], []),
     ("Theme", ["Theme.swift"], []),
     ("Views", ["ContentView.swift", "Sidebar.swift", "MenuBarMenu.swift", "UpdateAvailableSheet.swift",
                "ProjectIconBadge.swift"], VIEWS_SUB),
@@ -67,7 +67,7 @@ INFOPLIST = "Buildlume/Info.plist"
 # Unit test target (hosted in the app so @testable import works).
 TEST_TARGET_NAME = "BuildlumeTests"
 TEST_ROOT = "BuildlumeTests"  # sibling folder of SRC_ROOT
-TEST_FILES = ["ParsingTests.swift", "PackagingTests.swift", "AppModelTests.swift", "BuildQueueTests.swift"]
+TEST_FILES = ["ParsingTests.swift", "PackagingTests.swift", "AppModelTests.swift", "BuildQueueTests.swift", "WorkspaceTests.swift", "GitHubReleaseTests.swift"]
 TEST_BUNDLE_ID = "com.yambn.iOSBuildManagerTests"
 
 
@@ -429,12 +429,12 @@ def main():
         "INFOPLIST_KEY_LS_APPLICATION_CATEGORY_TYPE": "public.app-category.developer-tools",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Local-only developer tool. No analytics, no tracking.",
         "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/../Frameworks",
-        "MARKETING_VERSION": "1.9.0",
+        "MARKETING_VERSION": "1.10.0",
         "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE_ID,
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "SWIFT_EMIT_LOC_STRINGS": "YES",
         "SWIFT_VERSION": "6.0",
-        "CURRENT_PROJECT_VERSION": "14",
+        "CURRENT_PROJECT_VERSION": "17",
     }
     target_debug = dict(common_target)
     target_release = dict(common_target)
@@ -450,10 +450,10 @@ def main():
         "BUNDLE_LOADER": "$(TEST_HOST)",
         "CODE_SIGN_IDENTITY": "-",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "14",
+        "CURRENT_PROJECT_VERSION": "17",
         "GENERATE_INFOPLIST_FILE": "YES",
         "MACOSX_DEPLOYMENT_TARGET": "13.0",
-        "MARKETING_VERSION": "1.9.0",
+        "MARKETING_VERSION": "1.10.0",
         "PRODUCT_BUNDLE_IDENTIFIER": TEST_BUNDLE_ID,
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "SWIFT_EMIT_LOC_STRINGS": "NO",

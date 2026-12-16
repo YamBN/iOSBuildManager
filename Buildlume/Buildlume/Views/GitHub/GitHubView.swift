@@ -13,10 +13,16 @@ struct GitHubView: View {
 
     @State private var commitMessage = ""
     @State private var showPublishSheet = false
-    @State private var showReleaseSheet = false
+    @State private var creatingRelease: ReleaseProject?
+    @State private var editingRelease: ReleaseSelection?
+    @State private var reviewingChanges: Project?
     @State private var confirmingPush = false
+    @State private var repository = ""
+    @State private var branch = ""
+    @State private var clonedCheckout: ClonedCheckout?
+    @State private var inspectingCheckout: ClonedCheckout?
 
-    private var project: Project? { model.selectedProject ?? projects.projects.first }
+    private var project: Project? { model.selectedProject }
 
     var body: some View {
         ScrollView {
@@ -25,6 +31,7 @@ struct GitHubView: View {
 
                 if github.connection.isSignedIn {
                     accountCard
+                    connectionRepositories
                     repositoryCard
                     if github.status.repoFullName != nil {
                         actionsCard
@@ -43,14 +50,32 @@ struct GitHubView: View {
             }
             .padding(Theme.spacing)
         }
-        .navigationTitle("GitHub")
         .task { await github.restore() }
+        .onChange(of: github.sessionID) { _ in
+            repository = ""
+            branch = ""
+            clonedCheckout = nil
+            inspectingCheckout = nil
+            creatingRelease = nil
+            editingRelease = nil
+            showPublishSheet = false
+            confirmingPush = false
+        }
         .task(id: project?.id) { await github.refreshStatus(for: project) }
         .sheet(isPresented: $showPublishSheet) {
             PublishRepoSheet(project: project)
         }
-        .sheet(isPresented: $showReleaseSheet) {
-            PublishReleaseSheet()
+        .sheet(item: $inspectingCheckout) { checkout in
+            CheckoutProjectsSheet(checkout: checkout)
+        }
+        .sheet(item: $creatingRelease) { selection in
+            PublishReleaseSheet(selection: selection)
+        }
+        .sheet(item: $editingRelease) { selection in
+            EditReleaseSheet(release: selection.release, repository: selection.repository)
+        }
+        .sheet(item: $reviewingChanges) { project in
+            GitChangeReview(project: project)
         }
     }
 
@@ -59,8 +84,8 @@ struct GitHubView: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("GitHub").font(.largeTitle.weight(.bold))
-                Text("Publish and manage this project's repository")
+                Text("Repository").font(.title2.weight(.semibold))
+                Text(github.status.repoFullName ?? "GitHub")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -157,8 +182,83 @@ struct GitHubView: View {
                     }
                     Spacer()
                     Button("Sign Out") { github.signOut() }
+                        .disabled(github.isWorking)
                 }
             }
+        }
+    }
+
+    private var repositoryLocked: Bool {
+        github.isWorking || !github.canModifyCheckout() || project.map(model.projectIsQueued) == true
+    }
+
+    private var selectedRepository: String? {
+        github.repositories.first { $0.fullName == repository }?.fullName
+    }
+
+    private var connectionRepositories: some View {
+        GlassPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Picker("GitHub Repository", selection: $repository) {
+                        Text("Select…").tag("")
+                        ForEach(github.repositories) { repo in Text(repo.fullName).tag(repo.fullName) }
+                    }
+                    Button(github.repositories.isEmpty ? "Load Repositories" : "Refresh") {
+                        Task { await github.loadRepositories() }
+                    }
+                    .disabled(github.isWorking)
+                    Button("Clone…") { cloneRepository() }.disabled(selectedRepository == nil || repositoryLocked)
+                    if let project, github.status.isRepository, github.status.repoFullName == nil {
+                        Button("Associate") {
+                            guard let selectedRepository else { return }
+                            Task { await github.manage("Associate", project: project, value: selectedRepository) }
+                        }
+                        .disabled(selectedRepository == nil || repositoryLocked)
+                    }
+                }
+                if github.hasMoreRepositories {
+                    Button("Load More Repositories") { Task { await github.loadRepositories(more: true) } }
+                        .disabled(github.isWorking)
+                }
+                if let checkout = clonedCheckout {
+                    HStack {
+                        Text("Cloned " + checkout.repository)
+                        Button("Find Projects…") { inspectingCheckout = checkout }
+                        Button("Choose Project…") { chooseProject(in: checkout) }
+                        Button("Reveal Checkout") { FinderActions.reveal(checkout.root) }
+                    }
+                }
+            }
+        }
+        .onChange(of: github.repositories.map(\.fullName)) { names in
+            if !names.contains(repository) { repository = "" }
+        }
+    }
+
+    private func cloneRepository() {
+        guard let selectedRepository else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Choose a Parent Folder for the Clone"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        Task {
+            if let root = await github.clone(selectedRepository, into: destination) {
+                clonedCheckout = ClonedCheckout(root: root, repository: selectedRepository)
+            }
+        }
+    }
+
+    private func chooseProject(in checkout: ClonedCheckout) {
+        let panel = NSOpenPanel()
+        panel.title = "Choose a Project in the Checkout"
+        panel.directoryURL = checkout.root
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        if model.addProject(from: url) == nil {
+            github.lastError = "Select an existing Xcode project, workspace, or Swift package."
         }
     }
 
@@ -170,7 +270,7 @@ struct GitHubView: View {
                 SectionHeader(title: "Repository", systemImage: "folder.badge.gearshape")
 
                 if project == nil {
-                    Text("Add a project in Settings to manage it here.")
+                    Text("Select or clone a project to manage its repository.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else if !github.status.isRepository {
@@ -183,9 +283,24 @@ struct GitHubView: View {
                             Label("Publish to GitHub…", systemImage: "arrow.up.circle")
                         }
                         .buttonStyle(.borderedProminent)
+                        .disabled(repositoryLocked)
                     }
                 } else {
-                    infoRow(label: "Branch", value: github.status.branch, icon: "arrow.triangle.branch")
+                    HStack {
+                        infoRow(label: "Branch", value: github.status.branch, icon: "arrow.triangle.branch")
+                        if let project {
+                            Picker("Checkout Branch", selection: $branch) {
+                                Text("Select…").tag("")
+                                ForEach(github.branches, id: \.self) { Text($0).tag($0) }
+                            }
+                            Button("Switch") { Task { await github.manage("Switch", project: project, value: branch) } }
+                                .disabled(branch.isEmpty || !github.status.isClean || repositoryLocked)
+                            Button("Fetch") { Task { await github.manage("Fetch", project: project) } }
+                                .disabled(github.status.repoFullName == nil || repositoryLocked)
+                            Button("Pull") { Task { await github.manage("Pull", project: project) } }
+                                .disabled(github.status.repoFullName == nil || !github.status.isClean || repositoryLocked)
+                        }
+                    }
 
                     if let repo = github.status.repoFullName {
                         HStack(spacing: 8) {
@@ -204,33 +319,35 @@ struct GitHubView: View {
                                 Label("Publish to GitHub…", systemImage: "arrow.up.circle")
                             }
                             .buttonStyle(.borderedProminent)
+                            .disabled(repositoryLocked)
                         }
                     }
 
                     Divider()
 
-                    if github.status.hasChanges {
+                    if let project {
+                        Button("Review Changes…") { reviewingChanges = project }
+                    }
+                    if github.status.inspectionFailed {
+                        Label("Git could not verify the working tree.", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.red)
+                    } else if github.status.hasChanges {
                         Text("\(github.status.changedFiles.count) uncommitted change\(github.status.changedFiles.count == 1 ? "" : "s")")
                             .font(.subheadline.weight(.medium))
                         VStack(alignment: .leading, spacing: 3) {
-                            ForEach(github.status.changedFiles.prefix(6), id: \.self) { file in
+                            ForEach(github.status.changedFiles, id: \.self) { file in
                                 Text(file)
                                     .font(.caption.monospaced())
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                             }
-                            if github.status.changedFiles.count > 6 {
-                                Text("+ \(github.status.changedFiles.count - 6) more")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
                         }
                     } else if github.status.aheadCount > 0 {
                         Text("\(github.status.aheadCount) commit\(github.status.aheadCount == 1 ? "" : "s") ready to push")
                             .font(.subheadline.weight(.medium))
                     } else {
-                        Label("Everything is committed and pushed", systemImage: "checkmark.circle")
+                        Label("No uncommitted changes", systemImage: "checkmark.circle")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
@@ -261,7 +378,7 @@ struct GitHubView: View {
                             }
                             Button("Cancel", role: .cancel) {}
                         } message: {
-                            Text("This publishes your commits to the \(github.status.branch) branch on GitHub.")
+                            Text("This stages all listed changes, creates a commit when needed, and pushes to the \(github.status.branch) branch.")
                         }
                     }
 
@@ -277,7 +394,7 @@ struct GitHubView: View {
     }
 
     private var pushDisabled: Bool {
-        if github.isWorking { return true }
+        if repositoryLocked || github.status.inspectionFailed { return true }
         let hasSomethingToSend = github.status.hasChanges || github.status.aheadCount > 0
         guard hasSomethingToSend else { return true }
         // A message is only required when there are changes to commit.
@@ -346,7 +463,7 @@ struct GitHubView: View {
         GlassPanel {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader(title: "Releases", systemImage: "shippingbox")
-                if let latest = history.mostRecentSuccess {
+                if let project, let latest = history.mostRecentSuccess(for: project.id) {
                     Text("Latest build: \(latest.projectName) \(latest.version) (\(latest.buildNumber)) • \(latest.fileName)")
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -357,13 +474,39 @@ struct GitHubView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
-                Button {
-                    showReleaseSheet = true
-                } label: {
-                    Label("Publish Release…", systemImage: "paperplane")
+                HStack {
+                    Button(github.releases.isEmpty ? "Load Releases" : "Refresh Releases") {
+                        Task { await github.refreshReleases() }
+                    }
+                    .disabled(github.isWorking)
+                    Button("Create Release…") {
+                        if let project, let repository = github.status.repoFullName {
+                            creatingRelease = ReleaseProject(project: project, repository: repository)
+                        }
+                    }.disabled(project == nil || repositoryLocked)
                 }
-                .buttonStyle(.bordered)
-                .disabled(history.mostRecentSuccess == nil)
+                ForEach(github.releases) { release in
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(release.name.flatMap { $0.isEmpty ? nil : $0 } ?? release.tag_name).font(.callout.weight(.medium))
+                            Text(release.tag_name + (release.draft ? " · Draft" : " · Published"))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Edit…") {
+                            if let repository = github.status.repoFullName {
+                                editingRelease = ReleaseSelection(release: release, repository: repository)
+                            }
+                        }.disabled(repositoryLocked)
+                        if let url = release.html_url, url.scheme == "https", url.host == "github.com" {
+                            Link("Open on GitHub", destination: url)
+                        }
+                    }
+                }
+                if github.hasMoreReleases {
+                    Button("Load More Releases") { Task { await github.refreshReleases(more: true) } }
+                        .disabled(github.isWorking)
+                }
             }
         }
     }
@@ -451,7 +594,188 @@ private struct PublishRepoSheet: View {
     }
 }
 
+private struct ClonedCheckout: Identifiable {
+    let root: URL
+    let repository: String
+    var id: URL { root }
+}
+
+private struct CheckoutProjectsSheet: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let checkout: ClonedCheckout
+    @State private var results: [DiscoveredProject] = []
+    @State private var selected: String?
+    @State private var scan: Task<Void, Never>?
+    @State private var didScan = false
+    @State private var cancelled = false
+    @State private var visited = 0
+    @State private var denied = 0
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Projects in \(checkout.repository)").font(.headline)
+            Text("Scan the selected checkout for Xcode projects, workspaces, and Swift packages.")
+                .foregroundStyle(.secondary)
+            Text(checkout.root.path).font(.caption).textSelection(.enabled)
+            if !results.isEmpty {
+                Table(results, selection: $selected) {
+                    TableColumn("Project", value: \.name)
+                    TableColumn("Location") { result in
+                        Text(relativePath(result.url)).truncationMode(.middle).lineLimit(1)
+                    }
+                }
+                .frame(minHeight: 180)
+            } else {
+                if scan == nil, didScan, !cancelled {
+                    Text("No projects found in this checkout.").foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            if scan != nil {
+                ProgressView("Scanning…").controlSize(.small)
+            }
+            if didScan {
+                Text("\(cancelled ? "Scan Cancelled · " : "")\(visited) items checked · \(denied) unavailable")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let error { Text(error).foregroundStyle(.red) }
+            HStack {
+                if scan != nil {
+                    Button("Stop Scan") { stop() }
+                } else {
+                    Button(didScan ? "Scan Again" : "Scan Checkout") { start() }
+                }
+                Spacer()
+                Button("Close") { dismiss() }
+                Button("Add & Select") {
+                    guard let result = results.first(where: { $0.id == selected }) else { return }
+                    if model.addProject(from: result.url) != nil { dismiss() }
+                    else { error = "The selected project is no longer available." }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(selected == nil)
+            }
+        }
+        .padding(18)
+        .frame(minWidth: 620, idealWidth: 720, minHeight: 315)
+        .onDisappear { stop() }
+    }
+
+    private func relativePath(_ url: URL) -> String {
+        let root = ProjectDiscovery.pathKey(for: checkout.root.resolvingSymlinksInPath()) + "/"
+        let path = ProjectDiscovery.pathKey(for: url)
+        return path.hasPrefix(root) ? String(path.dropFirst(root.count)) : path
+    }
+
+    private func start() {
+        results = []
+        selected = nil
+        error = nil
+        didScan = true
+        cancelled = false
+        visited = 0
+        denied = 0
+        scan = Task {
+            for await event in ProjectDiscovery.scan([checkout.root]) {
+                guard !Task.isCancelled else { return }
+                switch event {
+                case .found(let project): results.append(project)
+                case .progress(let count, let failures): visited = count; denied = failures
+                }
+            }
+            guard !Task.isCancelled else { return }
+            results.sort { $0.id < $1.id }
+            scan = nil
+        }
+    }
+
+    private func stop() {
+        guard let scan else { return }
+        scan.cancel()
+        self.scan = nil
+        cancelled = true
+    }
+}
+
+private struct GitChangeReview: View {
+    @Environment(\.dismiss) private var dismiss
+    let project: Project
+    @State private var scope = GitService.ChangeScope.workingTree
+    @State private var preview: GitService.ChangePreview?
+    @State private var error: String?
+    @State private var refresh = 0
+
+    private struct Query: Equatable {
+        var scope: GitService.ChangeScope
+        var refresh: Int
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Changes in \(project.name)").font(.headline)
+            Picker("Change Scope", selection: $scope) {
+                ForEach(GitService.ChangeScope.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            Divider()
+            if let error {
+                Text(error).foregroundStyle(.red).textSelection(.enabled)
+                Spacer()
+            } else if let preview {
+                if preview.text.isEmpty && !preview.truncated {
+                    Text("No \(scope.rawValue.lowercased()) changes.").foregroundStyle(.secondary)
+                    Spacer()
+                } else {
+                    ScrollView([.horizontal, .vertical]) {
+                        Text(verbatim: preview.text)
+                            .font(.system(.callout, design: .monospaced))
+                            .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading)
+                            .textSelection(.enabled)
+                            .padding(8)
+                    }
+                    if preview.truncated {
+                        Text("The changes exceed the preview limit.").foregroundStyle(.secondary).font(.caption)
+                    }
+                }
+            } else {
+                ProgressView("Reading Changes…").controlSize(.small)
+                Spacer()
+            }
+            HStack {
+                Button("Refresh") { refresh += 1 }
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(18)
+        .frame(minWidth: 620, idealWidth: 780, minHeight: 400, idealHeight: 520)
+        .task(id: Query(scope: scope, refresh: refresh)) {
+            preview = nil
+            error = nil
+            do {
+                let result = try await GitService.changes(scope, at: project.workingDirectory)
+                if !Task.isCancelled { preview = result }
+            } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        }
+    }
+}
+
 // MARK: - Publish release
+
+private struct ReleaseProject: Identifiable {
+    let project: Project
+    let repository: String
+    var id: UUID { project.id }
+}
+
+private struct ReleaseSelection: Identifiable {
+    let release: GitHubService.Release
+    let repository: String
+    var id: Int { release.id }
+}
 
 private struct PublishReleaseSheet: View {
     @EnvironmentObject private var github: GitHubStore
@@ -461,17 +785,33 @@ private struct PublishReleaseSheet: View {
     @State private var tag = ""
     @State private var name = ""
     @State private var notes = ""
-    @State private var attachArtifact = true
+    @State private var selectedBuildID: UUID?
+    @State private var checkoutRevision: String?
+    @State private var checkoutError: String?
+    @State private var error: String?
 
-    private var latest: BuildRecord? { history.mostRecentSuccess }
+    let selection: ReleaseProject
+
+    private var builds: [BuildRecord] {
+        history.builds.filter {
+            $0.projectId == selection.project.id && $0.status == .success
+                && $0.releaseArtifact?.checkout.repository.lowercased() == selection.repository.lowercased()
+        }
+    }
+
+    private var selectedBuild: BuildRecord? { builds.first { $0.id == selectedBuildID } }
+
+    private var revision: String? {
+        if selectedBuildID != nil { return selectedBuild?.releaseArtifact?.checkout.revision }
+        return checkoutRevision
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Publish Release").font(.title2.weight(.bold))
-            if let repo = github.status.repoFullName {
-                Text("Creates a release on \(repo).")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+            LabeledContent("Repository", value: selection.repository)
+            if let revision {
+                LabeledContent("Commit", value: String(revision.prefix(12)))
             }
 
             Form {
@@ -479,38 +819,112 @@ private struct PublishReleaseSheet: View {
                 TextField("Title", text: $name)
                 TextField("Notes (optional)", text: $notes, axis: .vertical)
                     .lineLimit(3...6)
-                if let latest {
-                    Toggle("Attach \(latest.fileName)", isOn: $attachArtifact)
+                Picker("Build Artifact", selection: $selectedBuildID) {
+                    Text("No Attachment").tag(nil as UUID?)
+                    ForEach(builds) { build in
+                        Text("\(build.fileName) · \(build.configuration) · \(build.date.formatted())").tag(Optional(build.id))
+                    }
+                }
+                if builds.isEmpty {
+                    Text("Build from a clean checkout of this repository to attach a verified package.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
+            .onChange(of: selectedBuildID) { _ in error = nil }
 
             Label("This publishes a release visible to anyone who can see the repository.", systemImage: "info.circle")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if let message = error ?? (selectedBuildID == nil ? checkoutError : nil) {
+                Text(message).foregroundStyle(.red).textSelection(.enabled)
+            }
 
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }
+                Button("Cancel") { dismiss() }.disabled(github.isWorking)
                 Button("Publish") {
-                    Task {
-                        await github.publishRelease(
-                            tag: tag.trimmingCharacters(in: .whitespaces),
-                            name: name.isEmpty ? tag : name,
-                            notes: notes.isEmpty ? nil : notes,
-                            asset: attachArtifact ? latest?.outputURL : nil
-                        )
-                        dismiss()
-                    }
+                    Task { await publish() }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(tag.trimmingCharacters(in: .whitespaces).isEmpty || github.isWorking)
+                .disabled(revision == nil || tag.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || github.isWorking)
             }
         }
         .padding(20)
         .frame(width: 460)
         .onAppear {
-            if tag.isEmpty, let latest { tag = "v\(latest.version)" }
+            if let latest = builds.first {
+                selectedBuildID = latest.id
+                if tag.isEmpty { tag = "v\(latest.version)" }
+            }
             if name.isEmpty { name = tag }
         }
+        .task {
+            do {
+                let checkout = try await GitService.releaseCheckout(for: selection.project)
+                guard checkout.repository.lowercased() == selection.repository.lowercased() else {
+                    throw BuildError.generic("The checkout’s GitHub origin changed. Reopen the release sheet.")
+                }
+                if !Task.isCancelled { checkoutRevision = checkout.revision }
+            } catch { if !Task.isCancelled { checkoutError = error.localizedDescription } }
+        }
+    }
+
+    private func publish() async {
+        guard let revision else { return }
+        let build = selectedBuild
+        if selectedBuildID != nil, build == nil {
+            error = "The selected build is no longer available. Choose another build artifact."
+            return
+        }
+        let tag = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+        let plan = DistributionPlan(destinations: [.github], repository: selection.repository, releaseTag: tag,
+                                    releaseTitle: name.isEmpty ? tag : name, releaseNotes: notes.isEmpty ? nil : notes,
+                                    expectedRevision: revision)
+        error = nil
+        do {
+            try await github.publishRelease(project: selection.project, plan: plan, build: build)
+            dismiss()
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+
+private struct EditReleaseSheet: View {
+    @EnvironmentObject private var github: GitHubStore
+    @Environment(\.dismiss) private var dismiss
+    let release: GitHubService.Release
+    let repository: String
+    @State private var name = ""
+    @State private var notes = ""
+    @State private var publish = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Edit Release").font(.title2.bold())
+            Text(repository + " · " + release.tag_name).foregroundStyle(.secondary)
+            TextField("Title", text: $name)
+            TextField("Release Notes", text: $notes, axis: .vertical).lineLimit(4...10)
+            if release.draft { Toggle("Publish this draft", isOn: $publish) }
+            if let error { Text(error).foregroundStyle(.red) }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.disabled(github.isWorking)
+                Button(publish ? "Save and Publish" : "Save") {
+                    Task {
+                        do {
+                            try await github.updateRelease(release, repository: repository, name: name,
+                                                           notes: notes, publish: publish)
+                            dismiss()
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(github.isWorking)
+            }
+        }
+        .padding(20)
+        .frame(width: 500)
+        .onAppear { name = release.name ?? release.tag_name; notes = release.body ?? "" }
     }
 }

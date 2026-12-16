@@ -29,11 +29,15 @@ enum IPAPackager {
         let versionedName = "\(safeName)-\(version)-\(buildNumber).ipa"
         let versionedURL = outputFolder.appendingPathComponent(versionedName)
 
-        _ = try await ShellRunner.collect(
-            command: "/usr/bin/zip",
-            arguments: ["-rXq", versionedURL.path, "Payload"],
-            cwd: temp
-        )
+        let stagedIPA = outputFolder.appendingPathComponent(".ipa-" + UUID().uuidString)
+        let zipOutput = stagedIPA.appendingPathExtension("ipa")
+        defer { try? fm.removeItem(at: zipOutput) }
+        for try await _ in ShellRunner.stream(command: "/usr/bin/zip",
+            arguments: ["-rXqy", zipOutput.path, "Payload"], cwd: temp) {}
+        try Task.checkCancellation()
+        guard rename(zipOutput.path, versionedURL.path) == 0 else {
+            throw BuildError.packagingFailed("Could not save the completed IPA.")
+        }
 
         guard fm.fileExists(atPath: versionedURL.path) else {
             throw BuildError.packagingFailed("zip did not produce \(versionedName)")
@@ -46,6 +50,36 @@ enum IPAPackager {
         }
 
         return versionedURL
+    }
+
+    /// Exposes the app inside a private copy of a Buildlume-produced IPA.
+    /// A retry verifies the copied bytes before opening the archive.
+    @MainActor
+    static func withDeviceApp<T>(
+        in artifact: URL,
+        expectedSHA256: String?,
+        perform: (URL, String) async throws -> T
+    ) async throws -> T {
+        try await DistributionService.withArtifactSnapshot(artifact) { snapshot in
+            let digest = try await DistributionService.sha256(snapshot)
+            if let expectedSHA256, expectedSHA256 != digest {
+                throw BuildError.generic("The IPA no longer matches the original device package.")
+            }
+            let contents = snapshot.deletingLastPathComponent()
+                .appendingPathComponent("Unpacked-" + UUID().uuidString, isDirectory: true)
+            for try await _ in ShellRunner.stream(command: "/usr/bin/ditto", arguments: ["-x", "-k", snapshot.path, contents.path]) {}
+            try Task.checkCancellation()
+            let payload = contents.appendingPathComponent("Payload", isDirectory: true)
+            let bundles = try FileManager.default
+                .contentsOfDirectory(at: payload, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                .filter { $0.pathExtension == "app" }
+            guard bundles.count == 1, let app = bundles.first,
+                  let values = try? app.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                  values.isDirectory == true, values.isSymbolicLink == false else {
+                throw BuildError.generic("A device IPA must contain one application bundle.")
+            }
+            return try await perform(app, digest)
+        }
     }
 
     /// File size in bytes for a URL, or 0 when unavailable.

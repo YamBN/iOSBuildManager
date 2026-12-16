@@ -39,6 +39,14 @@ final class ProjectStore: ObservableObject {
         projects.first { $0.id == id }
     }
 
+    /// Match a resolved location without changing the identifiers or paths of older registrations.
+    func project(at path: String, kind: ProjectKind) -> Project? {
+        let key = ProjectDiscovery.pathKey(for: URL(fileURLWithPath: path))
+        let candidates = projects.filter { $0.kind == kind }
+        return candidates.first { ProjectDiscovery.pathKey(for: $0.fileURL) == key }
+            ?? candidates.first { ProjectDiscovery.pathKey(for: $0.fileURL.resolvingSymlinksInPath()) == key }
+    }
+
     /// Updates a project in place with the given mutation, persisting the result.
     func update(_ id: UUID, _ mutate: (inout Project) -> Void) {
         guard let idx = projects.firstIndex(where: { $0.id == id }) else { return }

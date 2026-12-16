@@ -8,6 +8,16 @@ enum ProjectKind: String, Codable, Sendable, Hashable {
     case swiftPackage
 }
 
+enum TargetDisplayName: Codable, Hashable, Sendable {
+    case custom(String)
+    case original
+}
+
+enum TargetBundleIcon: String, Codable, Hashable, Sendable {
+    case custom
+    case original
+}
+
 /// A saved Xcode project or Swift package that the user can build repeatedly.
 ///
 /// The path is stored as an absolute filesystem path. Because the app is not
@@ -21,6 +31,14 @@ struct Project: Codable, Identifiable, Hashable, Sendable {
     /// Nil for projects saved by older versions (derived from `isWorkspace`).
     var kindRaw: String?
     var selectedScheme: String?
+    var selectedTargetID: String?
+    var selectedConfiguration: String?
+    var marketingVersionOverride: String?
+    var buildNumberOverride: String?
+    var workflowID: UUID?
+
+    var configurationName: String { selectedConfiguration ?? configuration.rawValue }
+
     var configuration: BuildConfiguration = .release
     var destination: BuildDestination = .genericIOS
     var createdAt: Date = .now
@@ -35,9 +53,43 @@ struct Project: Codable, Identifiable, Hashable, Sendable {
     var exportFormat: ExportFormat?
     /// Replaces the project name in the UI when non-empty.
     var displayNameOverride: String?
+    var targetDisplayNames: [String: TargetDisplayName]?
     /// Set once the user picks a custom icon; the file lives at
     /// `AppPaths.projectIcon(for:)`.
     var hasCustomIcon: Bool?
+    var targetBundleIcons: [String: TargetBundleIcon]?
+    var appIconSourceOverride: String?
+    var appIconSourceOverrides: [String: String]?
+
+    func appIconSource(for target: ResolvedTarget) -> String? {
+        guard let value = appIconSourceOverrides?[target.appearanceKey] else { return appIconSourceOverride }
+        return value.isEmpty ? nil : value
+    }
+
+    mutating func setAppIconSource(_ source: String?, for target: ResolvedTarget) {
+        var sources = appIconSourceOverrides ?? [:]
+        sources[target.appearanceKey] = source ?? (appIconSourceOverride == nil ? nil : "")
+        appIconSourceOverrides = sources.isEmpty ? nil : sources
+    }
+
+    func appDisplayNameOverride(for target: ResolvedTarget?) -> String? {
+        guard let target, let name = targetDisplayNames?[target.appearanceKey] else { return displayNameOverride }
+        switch name {
+        case .custom(let value): return value
+        case .original: return nil
+        }
+    }
+
+    mutating func setAppDisplayNameOverride(_ value: String?, for target: ResolvedTarget?) {
+        guard let target else {
+            displayNameOverride = value
+            return
+        }
+        var overrides = targetDisplayNames ?? [:]
+        overrides[target.appearanceKey] = value.map(TargetDisplayName.custom)
+            ?? (displayNameOverride?.isEmpty == false ? .original : nil)
+        targetDisplayNames = overrides.isEmpty ? nil : overrides
+    }
 
     var fileURL: URL { URL(fileURLWithPath: path) }
 
@@ -53,6 +105,23 @@ struct Project: Codable, Identifiable, Hashable, Sendable {
         guard hasCustomIcon == true else { return nil }
         let url = AppPaths.projectIcon(for: id)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    func bundleIconURL(for target: ResolvedTarget?) -> URL? {
+        guard let target, let preference = targetBundleIcons?[target.appearanceKey] else { return customIconURL }
+        guard preference == .custom else { return nil }
+        let url = AppPaths.projectIcon(for: id, appearanceKey: target.appearanceKey)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    mutating func setBundleIcon(_ custom: Bool, for target: ResolvedTarget?) {
+        guard let target else {
+            hasCustomIcon = custom
+            return
+        }
+        var icons = targetBundleIcons ?? [:]
+        icons[target.appearanceKey] = custom ? .custom : (hasCustomIcon == true ? .original : nil)
+        targetBundleIcons = icons.isEmpty ? nil : icons
     }
 
     /// The build tooling this project uses. Falls back to the legacy

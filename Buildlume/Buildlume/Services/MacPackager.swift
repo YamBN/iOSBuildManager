@@ -14,6 +14,7 @@ enum MacPackager {
         outputFolder: URL,
         keepLatest: Bool
     ) async throws -> URL {
+        try Task.checkCancellation()
         switch format {
         case .appZip:
             return try await exportAppZip(appURL: appURL, appName: appName, version: version,
@@ -32,21 +33,12 @@ enum MacPackager {
         appURL: URL, appName: String, version: String, buildNumber: String,
         outputFolder: URL, keepLatest: Bool
     ) async throws -> URL {
-        let fm = FileManager.default
-        try? fm.createDirectory(at: outputFolder, withIntermediateDirectories: true)
-
         let versionedURL = outputFolder.appendingPathComponent(versionedName(appName, version, buildNumber, ext: "zip"))
-        try? fm.removeItem(at: versionedURL)
 
         // ditto --keepParent stores the bundle as `AppName.app` inside the zip
         // and preserves symlinks / resource forks that a plain zip would lose.
-        _ = try await ShellRunner.collect(
-            command: "/usr/bin/ditto",
-            arguments: ["-c", "-k", "--sequesterRsrc", "--keepParent", appURL.path, versionedURL.path]
-        )
-        guard fm.fileExists(atPath: versionedURL.path) else {
-            throw BuildError.packagingFailed("ditto did not produce \(versionedURL.lastPathComponent)")
-        }
+        try await writePackage(versionedURL, command: "/usr/bin/ditto",
+                               arguments: ["-c", "-k", "--sequesterRsrc", "--keepParent", appURL.path])
 
         if keepLatest { refreshLatest(named: "latest.zip", from: versionedURL, in: outputFolder) }
         return versionedURL
@@ -59,7 +51,6 @@ enum MacPackager {
         outputFolder: URL, keepLatest: Bool
     ) async throws -> URL {
         let fm = FileManager.default
-        try? fm.createDirectory(at: outputFolder, withIntermediateDirectories: true)
 
         // Stage the app plus an /Applications symlink so the mounted DMG offers
         // the familiar drag-to-install layout.
@@ -72,22 +63,29 @@ enum MacPackager {
                                    withDestinationPath: "/Applications")
 
         let versionedURL = outputFolder.appendingPathComponent(versionedName(appName, version, buildNumber, ext: "dmg"))
-        try? fm.removeItem(at: versionedURL)
-
-        _ = try await ShellRunner.collect(
-            command: "/usr/bin/hdiutil",
-            arguments: ["create", "-volname", appName, "-srcfolder", staging.path,
-                        "-ov", "-format", "UDZO", versionedURL.path]
-        )
-        guard fm.fileExists(atPath: versionedURL.path) else {
-            throw BuildError.packagingFailed("hdiutil did not produce \(versionedURL.lastPathComponent)")
-        }
+        try await writePackage(versionedURL, command: "/usr/bin/hdiutil",
+                               arguments: ["create", "-volname", appName, "-srcfolder", staging.path, "-format", "UDZO"])
 
         if keepLatest { refreshLatest(named: "latest.dmg", from: versionedURL, in: outputFolder) }
         return versionedURL
     }
 
     // MARK: - Helpers
+
+    private static func writePackage(_ output: URL, command: String, arguments: [String]) async throws {
+        try Task.checkCancellation()
+        let folder = output.deletingLastPathComponent()
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let temporary = folder.appendingPathComponent(".Buildlume-" + UUID().uuidString)
+            .appendingPathExtension(output.pathExtension)
+        defer { try? fm.removeItem(at: temporary) }
+        for try await _ in ShellRunner.stream(command: command, arguments: arguments + [temporary.path]) {}
+        try Task.checkCancellation()
+        guard IPAPackager.fileSize(at: temporary) > 0, rename(temporary.path, output.path) == 0 else {
+            throw BuildError.packagingFailed("Could not save \(output.lastPathComponent).")
+        }
+    }
 
     private static func versionedName(_ appName: String, _ version: String, _ buildNumber: String, ext: String) -> String {
         let safeName = appName.replacingOccurrences(of: " ", with: "_")
@@ -96,8 +94,9 @@ enum MacPackager {
 
     private static func refreshLatest(named: String, from source: URL, in folder: URL) {
         let fm = FileManager.default
-        let latest = folder.appendingPathComponent(named)
-        if fm.fileExists(atPath: latest.path) { try? fm.removeItem(at: latest) }
-        try? fm.copyItem(at: source, to: latest)
+        let temporary = folder.appendingPathComponent(".Buildlume-" + UUID().uuidString)
+        defer { try? fm.removeItem(at: temporary) }
+        guard (try? fm.copyItem(at: source, to: temporary)) != nil else { return }
+        _ = rename(temporary.path, folder.appendingPathComponent(named).path)
     }
 }

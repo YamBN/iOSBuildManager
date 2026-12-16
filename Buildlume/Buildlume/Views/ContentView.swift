@@ -19,6 +19,9 @@ struct ContentView: View {
         .sheet(item: $model.availableUpdate) { update in
             UpdateAvailableSheet(update: update)
         }
+        .sheet(item: $model.inspectedBuildLog) { build in
+            SavedBuildLog(build: build)
+        }
     }
 
     @ViewBuilder
@@ -26,9 +29,8 @@ struct ContentView: View {
         switch model.selection {
         case .dashboard: DashboardView()
         case .builds: BuildsView()
-        case .appearance: AppearanceView()
-        case .github: GitHubView()
-        case .profiles: ProfilesView()
+        case .distribution: DistributionWorkspace()
+        case .profiles: ProjectInventoryView()
         case .certificates: CertificatesView()
         case .devices: DevicesView()
         case .settings: SettingsView()

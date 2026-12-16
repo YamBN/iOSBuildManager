@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Well-known filesystem locations used by the app.
@@ -14,6 +15,11 @@ enum AppPaths {
 
     static var supportURL: URL {
         if isTesting { return testSupportURL }
+        #if DEBUG
+        if let directory = ProcessInfo.processInfo.environment["BUILDLUME_SUPPORT_DIRECTORY"], directory.hasPrefix("/") {
+            return URL(fileURLWithPath: directory, isDirectory: true)
+        }
+        #endif
         return FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)
             .first!
@@ -31,8 +37,11 @@ enum AppPaths {
     /// Per-project custom icons, keyed by project id.
     static var projectIconsURL: URL { supportURL.appendingPathComponent("ProjectIcons", isDirectory: true) }
 
-    static func projectIcon(for projectId: UUID) -> URL {
-        projectIconsURL.appendingPathComponent("\(projectId.uuidString).png")
+    static func projectIcon(for projectId: UUID, appearanceKey: String? = nil) -> URL {
+        let suffix = appearanceKey.map {
+            "-" + SHA256.hash(data: Data($0.utf8)).map { String(format: "%02x", $0) }.joined()
+        } ?? ""
+        return projectIconsURL.appendingPathComponent("\(projectId.uuidString)\(suffix).png")
     }
     static var scheduledBuildScriptURL: URL { supportURL.appendingPathComponent("scheduled-build.sh") }
 

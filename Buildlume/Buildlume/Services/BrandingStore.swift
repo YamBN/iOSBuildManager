@@ -23,7 +23,7 @@ final class BrandingStore: ObservableObject {
     /// Imports an image as the project's icon. Returns false (and sets
     /// `lastError`) when the file isn't a readable image.
     @discardableResult
-    func importIcon(from url: URL, projectId: UUID) -> Bool {
+    func importIcon(from url: URL, projectId: UUID, appearanceKey: String? = nil) -> Bool {
         guard let source = NSImage(contentsOf: url), source.size.width > 0, source.size.height > 0 else {
             lastError = "That file isn't a readable image."
             return false
@@ -34,7 +34,7 @@ final class BrandingStore: ObservableObject {
         }
         do {
             AppPaths.ensureDirectories()
-            try data.write(to: AppPaths.projectIcon(for: projectId), options: .atomic)
+            try data.write(to: AppPaths.projectIcon(for: projectId, appearanceKey: appearanceKey), options: .atomic)
         } catch {
             lastError = "Could not save the icon: \(error.localizedDescription)"
             return false
@@ -44,16 +44,17 @@ final class BrandingStore: ObservableObject {
         return true
     }
 
-    func removeIcon(projectId: UUID) {
-        try? FileManager.default.removeItem(at: AppPaths.projectIcon(for: projectId))
+    func removeIcon(projectId: UUID, appearanceKey: String? = nil) -> Bool {
+        let url = AppPaths.projectIcon(for: projectId, appearanceKey: appearanceKey)
+        do {
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+        } catch {
+            lastError = "Could not reset the icon: \(error.localizedDescription)"
+            return false
+        }
         lastError = nil
         revision += 1
-    }
-
-    func icon(for projectId: UUID) -> NSImage? {
-        let url = AppPaths.projectIcon(for: projectId)
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return NSImage(contentsOf: url)
+        return true
     }
 
     // MARK: - Pure helpers (testable)

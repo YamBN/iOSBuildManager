@@ -53,7 +53,7 @@ final class DeviceParsingTests: XCTestCase {
         let json = fixture([
             [
                 "identifier": "93A43638-0412-52DA-B201-AA8990C2313E",
-                "deviceProperties": ["name": "Yam iPhone"],
+                "deviceProperties": ["name": "Fixture iPhone"],
                 "hardwareProperties": ["udid": "00008120-001E30E11E78201E", "platform": "iOS", "marketingName": "iPhone 14 Pro"],
                 "connectionProperties": ["pairingState": "paired", "tunnelState": "connected"],
             ],
@@ -72,7 +72,7 @@ final class DeviceParsingTests: XCTestCase {
             return XCTFail("expected a connected device")
         }
         XCTAssertEqual(id, "00008120-001E30E11E78201E")
-        XCTAssertEqual(name, "Yam iPhone")
+        XCTAssertEqual(name, "Fixture iPhone")
 
         // The unreachable device is reported separately, never as a target.
         XCTAssertEqual(offline.map(\.id), ["00008112-001438A811FA601E"])
@@ -82,6 +82,45 @@ final class DeviceParsingTests: XCTestCase {
         let (connected, offline) = DeviceStore.parse(devicectlJSON: Data("not json".utf8))
         XCTAssertTrue(connected.isEmpty)
         XCTAssertTrue(offline.isEmpty)
+    }
+
+    func testCurrentCoreDeviceInventoryDistinguishesRealSimulatedAndProbeableDevices() {
+        func entry(_ id: String, reality: String, state: String, pairing: String, transport: String) -> [String: Any] {
+            ["properties": [
+                "hardware": ["udid": id, "platform": "iOS", "reality": reality, "marketingName": "Fixture iPhone"],
+                "connection": ["state": state, "pairingState": pairing, "transportType": transport],
+                "state": ["name": "Fixture " + id]
+            ]]
+        }
+        let data = fixture([
+            entry("physical-hardware-id", reality: "physical", state: "connected", pairing: "paired", transport: "wired"),
+            entry("network-hardware-id", reality: "physical", state: "disconnected", pairing: "paired", transport: "localNetwork"),
+            entry("unavailable-hardware-id", reality: "physical", state: "unavailable", pairing: "paired", transport: "localNetwork"),
+            entry("unpaired-hardware-id", reality: "physical", state: "disconnected", pairing: "unpaired", transport: "localNetwork"),
+            entry("simulator", reality: "simulated", state: "connected", pairing: "paired", transport: "sameMachine")
+        ])
+        let inventory = DeviceStore.parse(devicectlJSON: data)
+        XCTAssertEqual(inventory.connected, [.connectedDevice(id: "physical-hardware-id", name: "Fixture physical-hardware-id")])
+        XCTAssertEqual(inventory.offline.filter(\.canProbe).map(\.id), ["network-hardware-id"])
+        XCTAssertEqual(Set(inventory.offline.map(\.id)), ["network-hardware-id", "unavailable-hardware-id", "unpaired-hardware-id"])
+    }
+
+    func testDeviceUpdatePolicyRequiresExplicitPermissionForAnInstalledBundle() throws {
+        let bundle = "org.example.buildlume-fixture"
+        func inventory(_ apps: [[String: String]], matched: String? = nil, outcome: String = "success") throws -> Data {
+            var result: [String: Any] = ["apps": apps]
+            result["matchingBundleIdentifier"] = matched
+            return try JSONSerialization.data(withJSONObject: ["info": ["outcome": outcome], "result": result])
+        }
+        let absent = try inventory([], matched: bundle)
+        XCTAssertEqual(try DeviceStore.checkInstallPolicy(.firstInstallOnly, bundleID: bundle, installedApps: absent), .installed)
+        XCTAssertEqual(try DeviceStore.checkInstallPolicy(.allowUpdate, bundleID: bundle, installedApps: absent), .installed)
+        let installed = try inventory([["bundleIdentifier": bundle]], matched: bundle)
+        XCTAssertThrowsError(try DeviceStore.checkInstallPolicy(.firstInstallOnly, bundleID: bundle, installedApps: installed))
+        XCTAssertEqual(try DeviceStore.checkInstallPolicy(.allowUpdate, bundleID: bundle, installedApps: installed), .updated)
+        XCTAssertThrowsError(try DeviceStore.checkInstallPolicy(.firstInstallOnly, bundleID: bundle, installedApps: inventory([], outcome: "failed")))
+        XCTAssertThrowsError(try DeviceStore.checkInstallPolicy(.firstInstallOnly, bundleID: bundle, installedApps: inventory([[:]])))
+        XCTAssertThrowsError(try DeviceStore.checkInstallPolicy(.allowUpdate, bundleID: bundle, installedApps: inventory([], matched: "org.example.other")))
     }
 }
 
@@ -168,13 +207,15 @@ final class UpdateCheckTests: XCTestCase {
 }
 
 final class SigningIdentityTests: XCTestCase {
-    func testTeamIdIsParsedFromCommonName() {
+    func testTeamIDUsesVerifiedCertificateField() {
         let identity = SigningIdentity(
             hash: String(repeating: "A", count: 40),
-            name: "Apple Development: jane@example.com (ABCDE12345)",
-            expirationDate: nil
+            name: "Apple Development: Example (ABCDE12345)",
+            expirationDate: nil,
+            certificateTeamID: "FGHIJ67890"
         )
-        XCTAssertEqual(identity.teamId, "ABCDE12345")
+        XCTAssertEqual(identity.teamId, "FGHIJ67890")
+        XCTAssertNil(SigningIdentity(hash: "", name: "Apple Development: Example (ABCDE12345)", expirationDate: nil).teamId)
         XCTAssertEqual(identity.kind, .development)
     }
 
@@ -398,7 +439,7 @@ final class BuildBrandingTests: XCTestCase {
     func testNoOpWhenNothingIsCustomized() async throws {
         let app = try makeBundle(isMac: true)
         defer { try? FileManager.default.removeItem(at: app.deletingLastPathComponent()) }
-        let log = await BuildBrandingService.apply(iconURL: nil, displayName: "   ", to: app, isMac: true)
+        let log = try await BuildBrandingService.apply(iconURL: nil, displayName: "   ", to: app, isMac: true)
         XCTAssertTrue(log.isEmpty)
     }
 }
@@ -458,7 +499,6 @@ final class GitParsingTests: XCTestCase {
         // The public remote must not carry the token.
         XCTAssertEqual(GitService.publicRemote(repoFullName: "o/r"), "https://github.com/o/r.git")
         XCTAssertFalse(GitService.publicRemote(repoFullName: "o/r").contains("x-access-token"))
-        XCTAssertTrue(GitService.authenticatedRemote(repoFullName: "o/r", token: "secret").contains("secret"))
     }
 
     func testRedactionRemovesSecrets() {

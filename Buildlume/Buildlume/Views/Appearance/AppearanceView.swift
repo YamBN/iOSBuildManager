@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -10,40 +11,50 @@ struct AppearanceView: View {
     @EnvironmentObject private var projects: ProjectStore
     @EnvironmentObject private var branding: BrandingStore
     @EnvironmentObject private var history: BuildHistoryStore
+    let target: ResolvedTarget?
+    var openBuildSetup: (() -> Void)? = nil
 
     /// Preview background only — this changes nothing about the build.
     @State private var previewDark = true
     @State private var isDropTargeted = false
 
-    private var project: Project? { model.selectedProject ?? projects.projects.first }
+    private var project: Project? { model.selectedProject }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.spacing) {
                 header
 
-                if let project {
-                    iconCard(project)
-                    nameCard(project)
-                    appliesCard(project)
-                } else {
-                    GlassPanel {
-                        Text("Add a project in Settings to customize how it looks.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                if let project, target != nil || project.isSwiftPackage {
+                    nameCard(project).disabled(model.projectIsQueued(project))
+                    if let target {
+                        ProjectIconCatalogView(project: project, target: target).id(target.id)
                     }
+                    iconCard(project).disabled(model.projectIsQueued(project))
+                    appliesCard(project)
+                } else if project != nil {
+                    EmptyStateView(title: "Select an Application Target", systemImage: "app.dashed",
+                                   description: Text("Choose the app whose display name and icon you want to edit."))
+                        .frame(maxWidth: .infinity, minHeight: 156)
+                    if let openBuildSetup {
+                        Button("Open Build Setup", action: openBuildSetup)
+                            .buttonStyle(.borderedProminent)
+                            .frame(maxWidth: .infinity)
+                    }
+                } else {
+                    EmptyStateView(title: "Example App", systemImage: "app.dashed",
+                                   description: Text("Select a project to customize its app icon and display name."))
+                        .frame(maxWidth: .infinity, minHeight: 156)
                 }
             }
             .padding(Theme.spacing)
         }
-        .navigationTitle("Appearance")
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Appearance").font(.largeTitle.weight(.bold))
-            Text(project.map { "Icon and name applied to “\($0.name)” when it's built" }
-                 ?? "Icon and name applied to your project when it's built")
+            Text("App Appearance").font(.title2.weight(.semibold))
+            Text(target?.preferredDisplayName ?? project?.name ?? "App icon and display name")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
@@ -75,15 +86,19 @@ struct AppearanceView: View {
 
                         HStack(spacing: 8) {
                             Button("Choose Image…") { chooseIcon(for: project) }
-                            if project.customIconURL != nil {
-                                Button("Remove") {
-                                    branding.removeIcon(projectId: project.id)
-                                    projects.update(project.id) { $0.hasCustomIcon = false }
+                                .disabled(target.flatMap { project.appIconSource(for: $0) } != nil)
+                            if project.bundleIconURL(for: target) != nil {
+                                Button("Reset Icon") {
+                                    if branding.removeIcon(projectId: project.id, appearanceKey: target?.appearanceKey) {
+                                        projects.update(project.id) { $0.setBundleIcon(false, for: target) }
+                                    }
                                 }
                             }
                         }
 
-                        Text("Any image works — it's scaled to fit a square icon without stretching, then written at every size the app bundle needs. Drop one on the square or click to choose.")
+                        Text(target.flatMap { project.appIconSource(for: $0) } == nil
+                             ? "Choose or drop a standard icon image. iOS bundle replacement supports legacy icon images."
+                             : "This build uses an Xcode icon override. Reset the override before choosing an image.")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -106,7 +121,7 @@ struct AppearanceView: View {
                 .strokeBorder(
                     isDropTargeted ? Color.accentColor : Color.primary.opacity(0.15),
                     style: StrokeStyle(lineWidth: isDropTargeted ? 2 : 1,
-                                       dash: project.customIconURL == nil ? [5] : [])
+                                       dash: project.bundleIconURL(for: target) == nil ? [5] : [])
                 )
 
             if let icon = currentIcon(project) {
@@ -162,10 +177,16 @@ struct AppearanceView: View {
         )
     }
 
-    /// The custom icon if set, otherwise the icon from the project's last build.
     private func currentIcon(_ project: Project) -> NSImage? {
-        if let custom = branding.icon(for: project.id) { return custom }
-        guard let appPath = history.mostRecentSuccess(for: project.id)?.appPath else { return nil }
+        if target.flatMap({ project.appIconSource(for: $0) }) == nil,
+           let url = project.bundleIconURL(for: target), let custom = NSImage(contentsOf: url) { return custom }
+        let build: BuildRecord?
+        if let target {
+            build = history.builds.first { $0.projectId == project.id && $0.status == .success && $0.appearanceKey == target.appearanceKey }
+        } else {
+            build = history.mostRecentSuccess(for: project.id)
+        }
+        guard let appPath = build?.appPath else { return nil }
         if let url = AppIconExtractor.bestIOSIconURL(appPath: appPath) {
             return NSImage(contentsOf: url)
         }
@@ -180,16 +201,30 @@ struct AppearanceView: View {
         GlassPanel {
             VStack(alignment: .leading, spacing: 10) {
                 SectionHeader(title: "App Name", systemImage: "textformat")
-                TextField(project.name, text: Binding(
-                    get: { project.displayNameOverride ?? "" },
+                TextField(target?.preferredDisplayName ?? project.name, text: Binding(
+                    get: { project.appDisplayNameOverride(for: target) ?? "" },
                     set: { newValue in
-                        projects.update(project.id) { $0.displayNameOverride = newValue.isEmpty ? nil : newValue }
+                        projects.update(project.id) {
+                            $0.setAppDisplayNameOverride(newValue.isEmpty ? nil : newValue, for: target)
+                        }
                     }
                 ))
                 .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 300)
+                if project.appDisplayNameOverride(for: target) != nil {
+                    Button("Reset Display Name") {
+                        projects.update(project.id) { $0.setAppDisplayNameOverride(nil, for: target) }
+                    }
+                }
+                if let previous = project.displayNameOverride, !previous.isEmpty, target != nil {
+                    HStack {
+                        LabeledContent("Project Default", value: previous)
+                        Button("Clear Default") { projects.update(project.id) { $0.displayNameOverride = nil } }
+                    }
+                }
 
-                Text("Written to the bundle's display name, so this is what shows under the icon once it's installed. Leave empty to keep the project's own name.")
+                Text(target.map { "Applies to \($0.target) in \($0.configuration) on \($0.platform.rawValue)." }
+                     ?? "Applies to the packaged Swift app.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -204,22 +239,10 @@ struct AppearanceView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Applied on the next build", systemImage: "info.circle")
                     .font(.subheadline.weight(.medium))
-                Text(project.isMac
-                     ? "The icon is written as AppIcon.icns and the name into Info.plist, then the app is re-signed."
-                     : "The icon replaces the images inside the .app and the name goes into Info.plist, then the app is re-signed. SideStore and AltStore re-sign again on install.")
+                Text("Buildlume customizes a copy of the built app. A signed product must pass signature verification before packaging.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
 
-                Button {
-                    model.startBuild(for: project.id)
-                    model.selection = .logs
-                } label: {
-                    Label("Build Now", systemImage: "play.fill")
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(project.selectedScheme == nil)
-                .padding(.top, 2)
             }
         }
     }
@@ -227,6 +250,7 @@ struct AppearanceView: View {
     // MARK: - Picking
 
     private func chooseIcon(for project: Project) {
+        guard target.flatMap({ project.appIconSource(for: $0) }) == nil else { return }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
@@ -239,24 +263,240 @@ struct AppearanceView: View {
     }
 
     private func handleDrop(_ providers: [NSItemProvider], for project: Project) -> Bool {
-        guard let provider = providers.first else { return false }
-        let projectId = project.id
-        let branding = branding
-        let projects = projects
+        guard target.flatMap({ project.appIconSource(for: $0) }) == nil,
+              let provider = providers.first else { return false }
         _ = provider.loadObject(ofClass: URL.self) { url, _ in
-            guard let url else { return }
+            guard let url, url.isFileURL else { return }
             Task { @MainActor in
-                if branding.importIcon(from: url, projectId: projectId) {
-                    projects.update(projectId) { $0.hasCustomIcon = true }
-                }
+                applyIcon(url, to: project)
             }
         }
         return true
     }
 
     private func applyIcon(_ url: URL, to project: Project) {
-        if branding.importIcon(from: url, projectId: project.id) {
-            projects.update(project.id) { $0.hasCustomIcon = true }
+        guard let current = projects.project(with: project.id), !model.projectIsQueued(current),
+              target.flatMap({ current.appIconSource(for: $0) }) == nil else { return }
+        if branding.importIcon(from: url, projectId: project.id, appearanceKey: target?.appearanceKey) {
+            projects.update(project.id) { $0.setBundleIcon(true, for: target) }
         }
+    }
+}
+
+private struct ProjectIconCatalogView: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var projects: ProjectStore
+    let project: Project
+    let target: ResolvedTarget
+    @State private var resources: [AppIconCatalog.Resource] = []
+    @State private var verifiedMembership = false
+    @State private var resourceURL: URL?
+    @State private var appearance: IconAppearance = .standard
+    @State private var toolchain = AppIconCatalog.Toolchain()
+    @State private var resourceRefresh = 0
+    @State private var loading = false
+    @State private var error: String?
+    @State private var pendingImage: URL?
+    @State private var revision = 0
+
+    private struct LoadKey: Equatable {
+        let target: ResolvedTarget
+        let refresh: Int
+    }
+
+    private var resource: AppIconCatalog.Resource? { resources.first { $0.url == resourceURL } }
+    private var supportsComposer: Bool {
+        AppIconCatalog.supportsComposerBuilds(platform: target.platform, xcode: toolchain.majorVersion)
+    }
+    private var compatible: Bool {
+        guard let resource else { return false }
+        return AppIconCatalog.supported(appearance, for: resource, platform: target.platform, xcode: toolchain.majorVersion)
+    }
+
+    var body: some View {
+        GlassPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader(title: "Xcode App Icon Resources", systemImage: "square.stack.3d.up")
+                LabeledContent("Application Target", value: target.target)
+                LabeledContent("Resolved Name", value: target.preferredDisplayName)
+                if let localized = target.localizedName, localized.value != target.displayName {
+                    LabeledContent("Base Display Name", value: target.displayName)
+                }
+                LabeledContent("Bundle Identifier", value: target.bundleIdentifier)
+                LabeledContent("Platform", value: target.platform.rawValue)
+                LabeledContent("Configured Icon", value: target.iconName.isEmpty ? "Unspecified" : target.iconName)
+                if loading {
+                    ProgressView("Reading icon resources…").controlSize(.small)
+                } else {
+                    HStack {
+                        if toolchain.majorVersion > 0 {
+                            Text("Xcode \(toolchain.majorVersion)").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Refresh Resources") { resourceRefresh += 1 }
+                    }
+                    Picker("Resource", selection: $resourceURL) {
+                        Text("Select…").tag(nil as URL?)
+                        ForEach(resources) { Text(resourceLabel($0)).tag(Optional($0.url)) }
+                    }
+                    if !verifiedMembership, !resources.isEmpty {
+                        Text("Showing resources in the project folder. Confirm target membership in Xcode before editing or selecting an override.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let resource { resourceControls(resource) }
+                    if supportsComposer, toolchain.iconComposer != nil, resource?.composer != true {
+                        HStack {
+                            Button("Open Icon Composer") { Task { await openComposer() } }
+                            Text("Save a layered icon and add it to the application target in Xcode.")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    if let saved = project.appIconSource(for: target) {
+                        HStack {
+                            Text("Build override · " + saved)
+                            Button("Reset Build Override") {
+                                projects.update(project.id) { $0.setAppIconSource(nil, for: target) }
+                            }
+                        }
+                    }
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+        }
+        .disabled(model.runningQueueRequest || model.projectIsQueued(project))
+        .task(id: LoadKey(target: target, refresh: resourceRefresh)) { await load() }
+        .confirmationDialog("Change this project’s icon asset?", isPresented: Binding(
+            get: { pendingImage != nil }, set: { if !$0 { pendingImage = nil } }
+        ), titleVisibility: .visible, presenting: pendingImage) { image in
+            Button("Update Asset") { save(image) }
+        } message: { _ in
+            Text("Buildlume updates the catalog images for this appearance and saves a reversible backup. Xcode compiles the icon on the next build.")
+        }
+    }
+
+    @ViewBuilder
+    private func resourceControls(_ resource: AppIconCatalog.Resource) -> some View {
+        if !resource.composer {
+            Picker("Appearance", selection: $appearance) {
+                ForEach(IconAppearance.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+        }
+        HStack {
+            if resource.composer {
+                if !supportsComposer {
+                    Text("Layered icons require a compatible Xcode and application platform.").foregroundStyle(.secondary)
+                } else if toolchain.iconComposer == nil {
+                    Text("Icon Composer is unavailable in the selected Xcode.").foregroundStyle(.secondary)
+                } else {
+                    Button("Open in Icon Composer") { Task { await openComposer(resource.url) } }
+                    Text("Preview Default, Dark, and the clear and tinted variants in Icon Composer.").foregroundStyle(.secondary)
+                }
+            } else if compatible {
+                if let url = AppIconCatalog.preview(appearance, in: resource, platform: target.platform), let image = NSImage(contentsOf: url) {
+                    Image(nsImage: image).resizable().scaledToFit().frame(width: 64, height: 64).id(revision)
+                }
+                Button("Choose 1024 × 1024 Image…") { chooseImage() }
+                    .dropDestination(for: URL.self) { urls, _ in
+                        guard let url = urls.first, url.isFileURL else { return false }
+                        pendingImage = url
+                        return true
+                    }
+                if AppIconCatalog.hasEdit(backup(for: resource)) {
+                    Button("Reset Variant") {
+                        guard !model.runningQueueRequest, !model.projectIsQueued(project) else { return }
+                        do {
+                            try AppIconCatalog.reset(backup(for: resource))
+                            revision += 1
+                            error = nil
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }
+            } else {
+                Text(appearance == .clear
+                     ? "Clear uses a layered .icon file and a supported OS. Choose an Icon Composer resource."
+                     : "This appearance is unavailable for the selected catalog, platform, or Xcode version.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        if target.iconName != resource.name {
+            Button("Use This Resource in Builds") {
+                guard resources.filter({ $0.name == resource.name }).count == 1 else {
+                    error = "More than one icon resource uses that name. Give the intended asset a unique name in Xcode."
+                    return
+                }
+                projects.update(project.id) { $0.setAppIconSource(resource.name, for: target) }
+                error = nil
+            }
+            .disabled(!AppIconCatalog.supported(.standard, for: resource, platform: target.platform, xcode: toolchain.majorVersion))
+            .help("The resource must already belong to the application target in Xcode.")
+        }
+    }
+
+    private func resourceLabel(_ resource: AppIconCatalog.Resource) -> String {
+        guard resources.filter({ $0.name == resource.name }).count > 1 else { return resource.url.lastPathComponent }
+        let path = resource.url.path
+        let root = target.settings["SRCROOT"].map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL.path + "/" }
+        if let root, path.hasPrefix(root) { return String(path.dropFirst(root.count)) }
+        return path
+    }
+
+    private func backup(for resource: AppIconCatalog.Resource) -> URL {
+        let digest = SHA256.hash(data: Data(resource.url.path.utf8)).map { String(format: "%02x", $0) }.joined()
+        return AppPaths.supportURL.appendingPathComponent("Icon Backups")
+            .appendingPathComponent(digest + "-" + appearance.rawValue + ".json")
+    }
+
+    private func chooseImage() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        if panel.runModal() == .OK { pendingImage = panel.url }
+    }
+
+    private func openComposer(_ document: URL? = nil) async {
+        guard supportsComposer, let app = toolchain.iconComposer, !model.projectIsQueued(project) else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        do {
+            if let document {
+                _ = try await NSWorkspace.shared.open([document], withApplicationAt: app, configuration: configuration)
+            } else {
+                _ = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
+            }
+            error = nil
+        } catch {
+            self.error = "Could not open Icon Composer in the selected Xcode."
+        }
+    }
+
+    private func save(_ image: URL) {
+        guard let resource, compatible, !model.runningQueueRequest, !model.projectIsQueued(project) else { return }
+        do {
+            try AppIconCatalog.edit(appearance, in: resource, image: image, backup: backup(for: resource), platform: target.platform)
+            if appearance == .standard, (project.appIconSource(for: target) ?? target.iconName) == resource.name {
+                projects.update(project.id) { $0.setBundleIcon(false, for: target) }
+            }
+            revision += 1
+            error = nil
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func load() async {
+        loading = true
+        defer { if !Task.isCancelled { loading = false } }
+        error = nil
+        do {
+            async let detected = AppIconCatalog.activeToolchain()
+            async let found = AppIconCatalog.resources(for: target)
+            let (active, result) = try await (detected, found)
+            guard !Task.isCancelled else { return }
+            toolchain = active
+            verifiedMembership = result.verifiedMembership
+            resources = result.resources
+            if let resourceURL, resources.contains(where: { $0.url == resourceURL }) { return }
+            let selectedName = project.appIconSource(for: target) ?? target.iconName
+            let configured = resources.filter { $0.name == selectedName }
+            resourceURL = configured.count == 1 ? configured.first?.url : nil
+        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }

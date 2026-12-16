@@ -20,12 +20,12 @@ macOS 13+ · Full Xcode required · Free and open source
 
 </div>
 
-![Dashboard preview from version 1.8.0](docs/screenshot-dark.png)
+![The Profiles & Projects workspace in dark mode](docs/screenshots/projects-dark.jpg)
 
 <details>
 <summary>Light appearance</summary>
 
-![Dashboard preview in light mode](docs/screenshot-light.png)
+![The GitHub & Distribution workspace in light mode](docs/screenshots/distribution-light.jpg)
 
 </details>
 
@@ -84,8 +84,10 @@ An agent can submit a build, wait for the result and report the exact artifact p
   (`MyApp-1.2.3-45.ipa`) plus a `latest.ipa` reference within the relevant output
 - **iCloud Drive output** (default `~/Library/Mobile Documents/…/iOS Builds`)
   so an IPA can be accessible from your phone once iCloud has synced
-- **Profiles** — scans installed provisioning profiles, shows team + expiry,
-  imports `.mobileprovision` files
+- **Profiles & Projects** — discover projects in locations you authorize, inspect
+  Xcode signing settings by target and configuration, and preview and roll back
+  automatic-signing team edits. View current and legacy provisioning profiles
+  and import `.mobileprovision` or `.provisionprofile` files.
 - **Certificates** — lists keychain signing identities with real expiry dates,
   imports `.p12` / `.cer`
 - **Signing-expiry banner** — warns on the dashboard when a profile or
@@ -95,19 +97,22 @@ An agent can submit a build, wait for the result and report the exact artifact p
 - **Scheduled builds** — a LaunchAgent rebuilds every N days (default 6),
   re-installs on a connected device, and posts a macOS notification
 - **Build notifications** — success/failure notifications for manual builds too
-- **Codesign check** — verifies the app's signature before packaging and warns
-  when an IPA won't be directly installable
+- **Code signing** — checks the signature reported by Xcode’s product. When
+  Buildlume customizes a signed bundle, it re-signs with the original identity
+  and verifies the result, including nested signatures, before packaging.
 - **Xcode Run Script helper** — package automatically after every Xcode build,
   with no build loops
 - **macOS apps and Swift packages too** — the platform is detected from the
   scheme; Mac builds export as a drag-to-Applications `.dmg` or a zipped `.app`,
   and a folder with a `Package.swift` builds with `swift build`
-- **Appearance** — give the app you're building its own icon and display name;
-  they're written into the `.app` on the next build (and it's re-signed), so
-  the app you install actually carries them
-- **GitHub built in** — sign in via the browser or the GitHub CLI, then commit
-  and push, publish a repository, watch Actions, and cut a release with your
-  build attached: **[docs/github-integration.md](docs/github-integration.md)**
+- **GitHub & Distribution** — select a project, scheme, application target,
+  configuration and destination. Set the display name, icon source and
+  version, then package once and deliver to selected destinations. Each
+  destination has its own result. [Workspace guide](docs/workspaces.md)
+- **GitHub built in** — browse and clone repositories, associate an origin,
+  switch local branches, fetch, pull with fast-forward only, inspect changes,
+  commit and push, view Actions runs, and manage releases.
+  [GitHub integration](docs/github-integration.md)
 - **Dark / Light / System** themes
 
 ## Requirements

@@ -6,7 +6,7 @@ import Foundation
 ///
 /// Editing a bundle invalidates its code signature, so anything changed here is
 /// re-signed afterwards with the identity it already had (entitlements
-/// preserved), falling back to ad-hoc.
+/// preserved). Unsigned products remain unsigned.
 enum BuildBrandingService {
     /// Icon slot sizes an `.icns` needs, as (pixel size, iconset filename).
     static let icnsSlots: [(size: Int, name: String)] = [
@@ -26,50 +26,117 @@ enum BuildBrandingService {
         iconURL: URL?,
         displayName: String?,
         to appURL: URL,
-        isMac: Bool
-    ) async -> [String] {
+        isMac: Bool,
+        marketingVersion: String? = nil,
+        buildNumber: String? = nil
+    ) async throws -> [String] {
         let name = (displayName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let icon = iconURL.flatMap { NSImage(contentsOf: $0) }
-        guard icon != nil || !name.isEmpty else { return [] }
+        if iconURL != nil && icon == nil { throw BuildError.generic("The custom icon could not be read.") }
+        guard icon != nil || !name.isEmpty || marketingVersion != nil || buildNumber != nil else { return [] }
 
+        let originalSignature = try XcodeBuildService.signingInformation(at: appURL)
         var log: [String] = []
         let plistURL = infoPlistURL(in: appURL, isMac: isMac)
         guard var plist = readPlist(at: plistURL) else {
-            return ["▸ ⚠️ Could not read Info.plist — skipping custom branding."]
+            throw BuildError.generic("Could not read Info.plist for customization.")
         }
 
         if !name.isEmpty {
             plist["CFBundleDisplayName"] = name
             plist["CFBundleName"] = name
-            log.append("▸ Set app name to “\(name)”.")
+            try updateLocalizedNames(name, in: appURL, isMac: isMac)
+            log.append("▸ Set the app display name.")
         }
+        if let marketingVersion { plist["CFBundleShortVersionString"] = marketingVersion }
+        if let buildNumber { plist["CFBundleVersion"] = buildNumber }
 
         if let icon {
-            do {
-                if isMac {
-                    try applyMacIcon(icon, to: appURL, plist: &plist)
-                    log.append("▸ Replaced the app icon (AppIcon.icns).")
-                } else {
-                    let count = try applyIOSIcons(icon, in: appURL)
-                    log.append(count > 0
-                        ? "▸ Replaced \(count) app icon image\(count == 1 ? "" : "s")."
-                        : "▸ ⚠️ No icon images found in the bundle to replace.")
+            if isMac {
+                try applyMacIcon(icon, to: appURL, plist: &plist)
+                log.append("▸ Applied a standard macOS icon (.icns).")
+            } else {
+                let count = try applyIOSIcons(icon, in: appURL)
+                guard count > 0 else {
+                    throw BuildError.generic("Xcode did not produce replaceable legacy icon images. Edit the project’s app icon asset instead.")
                 }
-            } catch {
-                log.append("▸ ⚠️ Could not apply the custom icon: \(error.localizedDescription)")
+                log.append("▸ Replaced \(count) legacy iOS icon images.")
             }
         }
 
         guard writePlist(plist, to: plistURL) else {
-            return log + ["▸ ⚠️ Could not write Info.plist — branding may be incomplete."]
+            throw BuildError.generic("Could not write the customized Info.plist.")
         }
 
-        log.append(contentsOf: await resign(appURL: appURL))
+        if let originalSignature {
+            guard let identifier = originalSignature.signingIdentifier else {
+                throw BuildError.generic("The original signing identifier could not be read.")
+            }
+            let identity = originalSignature.certificate.map(SigningIdentity.fingerprint(of:)) ?? "-"
+            let timestamp = originalSignature.timestamped ? "--timestamp" : "--timestamp=none"
+            // codesign ignores preserve-metadata for linker-signed products.
+            try await runCodesign(["--force", "--sign", identity, timestamp, "--identifier", identifier,
+                                   "--preserve-metadata=entitlements,requirements,flags,runtime", appURL.path])
+            let verified = try XcodeBuildService.signingInformation(at: appURL, strict: true)
+            guard verified == originalSignature else {
+                throw BuildError.generic("The customized app’s signing information differs from the original. The customized product was not packaged.")
+            }
+            log.append("▸ Re-signed with the original identity and verified entitlements and nested signatures.")
+        }
         return log
     }
 
     static func infoPlistURL(in appURL: URL, isMac: Bool) -> URL {
         appURL.appendingPathComponent(isMac ? "Contents/Info.plist" : "Info.plist")
+    }
+
+    static func macBundleFilename(for displayName: String?) throws -> String? {
+        let name = (displayName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        guard !name.hasPrefix("."), name.utf8.count <= 251,
+              name.rangeOfCharacter(from: CharacterSet(charactersIn: "/:").union(.controlCharacters)) == nil else {
+            throw BuildError.generic("Choose a macOS app name that can be used as a visible application filename.")
+        }
+        return name + ".app"
+    }
+
+    private static func updateLocalizedNames(_ name: String, in appURL: URL, isMac: Bool) throws {
+        let root = isMac ? appURL.appendingPathComponent("Contents/Resources", isDirectory: true) : appURL
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey]
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: root.path) else { return }
+        let localizations = try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: Array(keys))
+            .filter { $0.pathExtension == "lproj" }
+        for locale in localizations {
+            let table = locale.appendingPathComponent("InfoPlist.strings")
+            guard fm.fileExists(atPath: table.path) else { continue }
+            let localeValues = try locale.resourceValues(forKeys: keys)
+            let tableValues = try table.resourceValues(forKeys: keys)
+            guard localeValues.isDirectory == true, localeValues.isSymbolicLink == false,
+                  tableValues.isRegularFile == true, tableValues.isSymbolicLink == false,
+                  table.resolvingSymlinksInPath().pathComponents.starts(with: appURL.resolvingSymlinksInPath().pathComponents),
+                  var values = readPlist(at: table) else {
+                throw BuildError.generic("Could not safely update the localized app name in \(locale.lastPathComponent).")
+            }
+            guard values["CFBundleDisplayName"] != nil || values["CFBundleName"] != nil else { continue }
+            values["CFBundleDisplayName"] = name
+            values["CFBundleName"] = name
+            let data = try PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0)
+            try data.write(to: table, options: .atomic)
+        }
+    }
+
+    static func compiledIconName(in appURL: URL, isMac: Bool) -> String? {
+        guard let plist = readPlist(at: infoPlistURL(in: appURL, isMac: isMac)) else { return nil }
+        let groups = plist["CFBundleIcons"] as? [String: Any]
+        let primary = groups?["CFBundlePrimaryIcon"] as? [String: Any]
+        if let name = (primary?["CFBundleIconName"] ?? plist["CFBundleIconName"]) as? String, !name.isEmpty {
+            return name
+        }
+        if let file = plist["CFBundleIconFile"] as? String, !file.isEmpty {
+            return (file as NSString).pathExtension == "icns" ? (file as NSString).deletingPathExtension : file
+        }
+        return nil
     }
 
     // MARK: - macOS icon
@@ -155,33 +222,12 @@ enum BuildBrandingService {
 
     // MARK: - Re-signing
 
-    /// Re-signs after the bundle was modified, preserving entitlements so an
-    /// iOS build stays installable with the profile it was built against.
-    private static func resign(appURL: URL) async -> [String] {
-        let authority = await XcodeBuildService.codesignAuthority(at: appURL)
-        let identity = (authority == nil || authority == "ad-hoc" || authority == "signed (unknown authority)")
-            ? "-"
-            : authority!
-
-        if await runCodesign(identity: identity, appURL: appURL) {
-            return ["▸ Re-signed after branding (\(identity == "-" ? "ad-hoc" : identity))."]
+    private static func runCodesign(_ arguments: [String]) async throws {
+        do {
+            for try await _ in ShellRunner.stream(command: "/usr/bin/codesign", arguments: arguments) {}
+        } catch {
+            throw BuildError.generic("Could not preserve and verify the application’s original signature. The customized product was not packaged.")
         }
-        if identity != "-", await runCodesign(identity: "-", appURL: appURL) {
-            return ["▸ ⚠️ Could not re-sign with “\(identity)”; used an ad-hoc signature instead. SideStore/AltStore will re-sign on install."]
-        }
-        return ["▸ ⚠️ Branding applied but re-signing failed — the signature is now invalid."]
-    }
-
-    private static func runCodesign(identity: String, appURL: URL) async -> Bool {
-        let lines = try? await ShellRunner.collect(
-            command: "/usr/bin/codesign",
-            arguments: ["--force", "--sign", identity,
-                        "--preserve-metadata=entitlements,requirements,flags",
-                        appURL.path]
-        )
-        // codesign reports success on stderr as "<path>: replacing existing signature".
-        guard let lines else { return false }
-        return !lines.contains { $0.lowercased().contains("error") || $0.contains("failed") }
     }
 
     // MARK: - plist helpers

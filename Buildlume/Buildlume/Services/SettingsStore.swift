@@ -81,6 +81,7 @@ struct AppSettings: Codable, Sendable, Hashable {
     /// OAuth App client ID used for GitHub's device flow. Public by design —
     /// device flow needs no client secret — but each install registers its own.
     var githubClientID: String = ""
+    var restoreGitHubSession = true
 
     init() {}
 
@@ -108,6 +109,7 @@ struct AppSettings: Codable, Sendable, Hashable {
         checkForUpdatesAutomatically = try c.decodeIfPresent(Bool.self, forKey: .checkForUpdatesAutomatically) ?? defaults.checkForUpdatesAutomatically
         skippedUpdateVersion = try c.decodeIfPresent(String.self, forKey: .skippedUpdateVersion) ?? defaults.skippedUpdateVersion
         githubClientID = try c.decodeIfPresent(String.self, forKey: .githubClientID) ?? defaults.githubClientID
+        restoreGitHubSession = try c.decodeIfPresent(Bool.self, forKey: .restoreGitHubSession) ?? defaults.restoreGitHubSession
     }
 }
 

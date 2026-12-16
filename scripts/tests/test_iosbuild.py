@@ -1,11 +1,14 @@
 import concurrent.futures
+from contextlib import redirect_stdout
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import uuid
 
 CLI = Path(__file__).resolve().parents[2] / 'Buildlume/Buildlume/Resources/iosbuild.py'
@@ -63,6 +66,36 @@ class CLITests(unittest.TestCase):
         self.assertEqual(self.invoke('wait', job_id).returncode, 1)
         (queue / 'state.json').write_text('broken')
         self.assertEqual(self.invoke('queue').returncode, 1)
+
+    def consume_during_state_read(self, request, state):
+        queue = self.root / 'Queue'
+        old = {'version': 1, 'paused': False, 'jobs': []}
+        (queue / 'state.json').write_text(json.dumps({
+            'version': 1, 'paused': False, 'jobs': [{'request': request, 'state': state}],
+        }))
+        (queue / 'inbox' / (request['id'] + '.json')).unlink()
+        return old
+
+    def test_wait_survives_inbox_removal_during_state_read(self):
+        request = {'version': 1, 'id': str(uuid.uuid4()).upper(), 'action': 'enqueue'}
+        cli.publish(self.root, request)
+        committed = {'version': 1, 'paused': False, 'jobs': [{'request': request, 'state': 'succeeded'}]}
+        reads = iter([lambda: self.consume_during_state_read(request, 'succeeded'), lambda: committed])
+        output = io.StringIO()
+        with patch.object(cli, 'read_state', side_effect=lambda root: next(reads)()):
+            with patch.object(cli.time, 'sleep'), redirect_stdout(output):
+                status = cli.main(['--support-dir', str(self.root), 'wait', request['id'], '--timeout', '5'])
+        self.assertEqual(status, 0)
+        self.assertEqual(json.loads(output.getvalue())['state'], 'succeeded')
+
+    def test_request_id_conflict_survives_inbox_removal_during_publish(self):
+        request = {'version': 1, 'id': str(uuid.uuid4()).upper(), 'action': 'enqueue', 'scheme': 'Original'}
+        cli.publish(self.root, request)
+        changed = dict(request, scheme='Different')
+        with patch.object(cli, 'read_state', side_effect=lambda root: self.consume_during_state_read(request, 'queued')):
+            with self.assertRaisesRegex(ValueError, 'different arguments'):
+                cli.publish(self.root, changed)
+        self.assertEqual(list((self.root / 'Queue' / 'inbox').glob('*.json')), [])
 
 
 if __name__ == '__main__':

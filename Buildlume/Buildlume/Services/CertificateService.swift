@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Security
 import UniformTypeIdentifiers
 
 /// Discovers and imports code-signing certificates from the login keychain.
@@ -7,6 +8,8 @@ import UniformTypeIdentifiers
 final class CertificateStore: ObservableObject {
     @Published private(set) var identities: [SigningIdentity] = []
     @Published private(set) var isRefreshing = false
+    @Published private(set) var isImporting = false
+    @Published private(set) var importMessage: String?
     @Published var lastError: String?
 
     func refresh() async {
@@ -21,9 +24,8 @@ final class CertificateStore: ObservableObject {
         }
     }
 
-    /// Presents an open panel and imports a `.p12`, `.cer`, or `.pem` file into
-    /// the login keychain via `security import`.
-    func importCertificate(password: String) async {
+    func importCertificate() async {
+        guard !isImporting else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = ["p12", "pfx", "cer", "pem"].compactMap { UTType(filenameExtension: $0) }
         panel.allowsMultipleSelection = false
@@ -31,21 +33,35 @@ final class CertificateStore: ObservableObject {
         panel.prompt = "Import"
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
+        isImporting = true
+        defer { isImporting = false }
+        lastError = nil
+        importMessage = nil
         do {
-            try await Self.import_(fileURL: url, password: password)
+            try await Task.detached(priority: .userInitiated) {
+                try Self.importIntoLoginKeychain(fileURL: url)
+            }.value
+            await refresh()
+            if ["p12", "pfx"].contains(url.pathExtension.lowercased()) {
+                importMessage = "PKCS#12 file imported. macOS manages access to the private key."
+            } else {
+                importMessage = "Certificate imported. A matching private key is required for signing."
+            }
+        } catch is CancellationError {
+            return
         } catch {
             lastError = error.localizedDescription
         }
-        await refresh()
     }
 
     // MARK: - Static helpers
 
     nonisolated static func scan() async throws -> [SigningIdentity] {
-        let lines = try await ShellRunner.collect(
-            command: "/usr/bin/security",
-            arguments: ["find-identity", "-v", "-p", "codesigning"]
-        )
+        var lines: [String] = []
+        for try await line in ShellRunner.stream(command: "/usr/bin/security",
+                                                 arguments: ["find-identity", "-v", "-p", "codesigning"]) {
+            lines.append(line)
+        }
         var identities: [SigningIdentity] = []
         let pattern = #"^\s*\d+\)\s+([0-9A-Fa-f]{40})\s+"(.+)"$"#
         let regex = try? NSRegularExpression(pattern: pattern)
@@ -57,19 +73,27 @@ final class CertificateStore: ObservableObject {
             else { continue }
             let hash = String(line[hashRange])
             let name = String(line[nameRange])
-            let expiration = try? await expirationDate(commonName: name)
-            identities.append(SigningIdentity(hash: hash, name: name, expirationDate: expiration))
+            let certificate = try? await certificateInfo(commonName: name, fingerprint: hash)
+            identities.append(SigningIdentity(hash: hash, name: name,
+                expirationDate: certificate?.expiration, certificateTeamID: certificate?.team))
         }
         return identities
     }
 
-    nonisolated private static func expirationDate(commonName: String) async throws -> Date? {
+    nonisolated private static func certificateInfo(commonName: String, fingerprint: String) async throws -> (expiration: Date?, team: String?)? {
         let pemLines = try await ShellRunner.collect(
             command: "/usr/bin/security",
             arguments: ["find-certificate", "-c", commonName, "-p", "-a"]
         )
-        let pem = pemLines.joined(separator: "\n")
-        guard !pem.isEmpty else { return nil }
+        let end = "-----END CERTIFICATE-----"
+        let start = "-----BEGIN CERTIFICATE-----"
+        let candidates = pemLines.joined(separator: "\n").components(separatedBy: end)
+        guard let matching = candidates.first(where: { candidate in
+            guard let body = candidate.components(separatedBy: start).last,
+                  let data = Data(base64Encoded: body, options: .ignoreUnknownCharacters) else { return false }
+            return SigningIdentity.fingerprint(of: data).caseInsensitiveCompare(fingerprint) == .orderedSame
+        }) else { return nil }
+        let pem = matching.trimmingCharacters(in: .whitespacesAndNewlines) + "\n" + end + "\n"
 
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pem")
         defer { try? FileManager.default.removeItem(at: temp) }
@@ -77,25 +101,63 @@ final class CertificateStore: ObservableObject {
 
         let out = try await ShellRunner.collect(
             command: "/usr/bin/openssl",
-            arguments: ["x509", "-in", temp.path, "-noout", "-enddate"]
+            arguments: ["x509", "-in", temp.path, "-noout", "-enddate", "-subject", "-nameopt", "RFC2253"]
         )
         guard let line = out.first(where: { $0.hasPrefix("notAfter=") }) else { return nil }
         let dateString = String(line.dropFirst("notAfter=".count))
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "MMM d HH:mm:ss yyyy zzz"
-        return formatter.date(from: dateString)
+        let subject = out.first { $0.hasPrefix("subject=") } ?? ""
+        let expression = try NSRegularExpression(pattern: #"(?:^subject=\s*|,)OU=([A-Z0-9]{10})(?:,|$)"#)
+        let match = expression.firstMatch(in: subject, range: NSRange(subject.startIndex..., in: subject))
+        let team = match.flatMap { Range($0.range(at: 1), in: subject) }.map { String(subject[$0]) }
+        return (formatter.date(from: dateString), team)
     }
 
-    nonisolated static func import_(fileURL: URL, password: String) async throws {
-        let keychain = FileManager.default.homeDirectoryForCurrentUser
+    private nonisolated static func importIntoLoginKeychain(fileURL: URL) throws {
+        let path = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Keychains/login.keychain-db").path
-        var args = ["import", fileURL.path, "-k", keychain]
-        if fileURL.pathExtension.lowercased() == "p12" || fileURL.pathExtension.lowercased() == "pfx" {
-            args += ["-P", password, "-T", "/usr/bin/codesign", "-T", "/usr/bin/security"]
-        } else {
-            args += ["-T", "/usr/bin/codesign", "-T", "/usr/bin/security"]
+        var keychain: SecKeychain?
+        try checkImportStatus(SecKeychainOpen(path, &keychain))
+        guard let keychain else { throw BuildError.generic("The login keychain is unavailable.") }
+        _ = try importItems(from: fileURL, into: keychain)
+    }
+
+    /// A nil destination decodes the items in memory. Interactive imports let
+    /// Security request the PKCS#12 passphrase through the system dialog.
+    nonisolated static func importItems(from fileURL: URL, into keychain: SecKeychain?,
+                                        passphrase: String? = nil) throws -> [AnyObject] {
+        let data = try Data(contentsOf: fileURL)
+        let ext = fileURL.pathExtension.lowercased()
+        let isIdentity = ext == "p12" || ext == "pfx"
+        guard isIdentity || ext == "cer" || ext == "pem" else {
+            throw BuildError.generic("Select a PKCS#12 identity or an X.509 certificate.")
         }
-        for try await _ in ShellRunner.stream(command: "/usr/bin/security", arguments: args, throwOnNonZero: true) {}
+        var format: SecExternalFormat = isIdentity ? .formatPKCS12 : .formatX509Cert
+        var itemType: SecExternalItemType = isIdentity ? .itemTypeAggregate : .itemTypeCertificate
+        var parameters = SecItemImportExportKeyParameters()
+        parameters.version = UInt32(SEC_KEY_IMPORT_EXPORT_PARAMS_VERSION)
+        let password = passphrase.map { $0 as CFString }
+        if isIdentity, let password {
+            parameters.passphrase = .passUnretained(password)
+        } else if isIdentity {
+            parameters.flags = .securePassphrase
+        }
+        var items: CFArray?
+        let status = withExtendedLifetime(password) {
+            SecItemImport(data as CFData, fileURL.lastPathComponent as CFString, &format, &itemType,
+                          [], &parameters, keychain, &items)
+        }
+        try checkImportStatus(status)
+        return (items as? [AnyObject]) ?? []
+    }
+
+    private nonisolated static func checkImportStatus(_ status: OSStatus) throws {
+        if status == errSecUserCanceled { throw CancellationError() }
+        guard status == errSecSuccess else {
+            let message = SecCopyErrorMessageString(status, nil) as String? ?? "Security error \(status)."
+            throw BuildError.generic(message)
+        }
     }
 }

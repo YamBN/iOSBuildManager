@@ -50,6 +50,10 @@
 		F2C5CD7E4AF886009DC8300B /* GitService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ECA1D31C50AF1D3CE79A49D /* GitService.swift */; };
 		8D2C825828DA6AA60A233E57 /* GitHubStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 136A7EB32EC785BD40BD248C /* GitHubStore.swift */; };
 		BBE3012C9B74A26421B818E2 /* BuildBrandingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39D9727D335992319A329B45 /* BuildBrandingService.swift */; };
+		B7D7AB58298FC6324292AC29 /* DistributionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE84BBDDAA73B4D325007085 /* DistributionService.swift */; };
+		EEA29CCAE0200379E0A5E86A /* ProjectDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 442F8CEE62D2C37B60010D8C /* ProjectDiscovery.swift */; };
+		7417D2B10B0228BD95F757DB /* SigningProjectEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D48E11F1F084FC5E22C339A4 /* SigningProjectEditor.swift */; };
+		586360EE46FE749B2A37FE26 /* AppIconCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74E9703D5C2CCD86A3B3017A /* AppIconCatalog.swift */; };
 		75A6893A2B16EC098955EFF7 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19AEFA350BBC4A07F5BC38B7 /* Theme.swift */; };
 		99E0A1A75C0E05C4A278C87F /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3C6F60E8E9E2BD59EAB881A /* ContentView.swift */; };
 		B9FD0510F4AB67A378E1C77A /* Sidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7570E9887225B4AA09CE8C01 /* Sidebar.swift */; };
@@ -62,15 +66,19 @@
 		E900923B1EBA1776CF86793B /* BuildsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17CCAAFDD539386D65F9B1F /* BuildsView.swift */; };
 		2CC0678111B79641884E104E /* DevicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A39F10EA7052C8E32B4491AA /* DevicesView.swift */; };
 		8C1CA8F313877C9D1295D879 /* ProfilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DC59D4836BD1249AA429D55 /* ProfilesView.swift */; };
+		F5152EF2E5D21569D9EACD17 /* ProjectInventoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9B582FA9528F1E2F6FF4D5D /* ProjectInventoryView.swift */; };
 		E5C2274EED8D780B7E71B3D3 /* CertificatesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8593BD02F41674A5DBDDE646 /* CertificatesView.swift */; };
 		EC7C4AFEAA6FFFB4F8CEE4C0 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4222FF8EA5A2744F476F3CDA /* SettingsView.swift */; };
 		E31B6595574B33097E9A98A6 /* AppearanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D5ABAAD4472AABAFF4A876B /* AppearanceView.swift */; };
 		153C9E471BF91650D380BB3E /* GitHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B88EA599FA659FA0CDEAE8BA /* GitHubView.swift */; };
+		2C406704B0905F7D216ECDC3 /* DistributionWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3569E33A31A3AB180DA2CCA /* DistributionWorkspace.swift */; };
 		3CC9A7EFA54E8ADA097DE399 /* LogsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B23ECC6CE88EB9CC960B5661 /* LogsView.swift */; };
 		B145D846B87A22DC5825C9AA /* ParsingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99A58B53A60AB301BFC6119E /* ParsingTests.swift */; };
 		6E2C7F675AEB07D6CCA3FC94 /* PackagingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF30D3F9057516528E3E2B92 /* PackagingTests.swift */; };
 		F365EFA69B30CCBA335BB24B /* AppModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22C1F9CA4324D75BD8F2B6A8 /* AppModelTests.swift */; };
 		EDF299AA1DAAE2D59EB278DF /* BuildQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 542212B1BE2177CCA161C4B7 /* BuildQueueTests.swift */; };
+		6DF427010EB4AC425697199A /* WorkspaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A10358CBD92D8B61B0E6B8D /* WorkspaceTests.swift */; };
+		80A5F058EB611E74F822839E /* GitHubReleaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFF3EA0AF4C3C872993C5B50 /* GitHubReleaseTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -127,6 +135,10 @@
 		5ECA1D31C50AF1D3CE79A49D /* GitService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GitService.swift"; sourceTree = "<group>"; };
 		136A7EB32EC785BD40BD248C /* GitHubStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GitHubStore.swift"; sourceTree = "<group>"; };
 		39D9727D335992319A329B45 /* BuildBrandingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BuildBrandingService.swift"; sourceTree = "<group>"; };
+		FE84BBDDAA73B4D325007085 /* DistributionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DistributionService.swift"; sourceTree = "<group>"; };
+		442F8CEE62D2C37B60010D8C /* ProjectDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectDiscovery.swift"; sourceTree = "<group>"; };
+		D48E11F1F084FC5E22C339A4 /* SigningProjectEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SigningProjectEditor.swift"; sourceTree = "<group>"; };
+		74E9703D5C2CCD86A3B3017A /* AppIconCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppIconCatalog.swift"; sourceTree = "<group>"; };
 		19AEFA350BBC4A07F5BC38B7 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Theme.swift"; sourceTree = "<group>"; };
 		B3C6F60E8E9E2BD59EAB881A /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ContentView.swift"; sourceTree = "<group>"; };
 		7570E9887225B4AA09CE8C01 /* Sidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sidebar.swift"; sourceTree = "<group>"; };
@@ -139,10 +151,12 @@
 		A17CCAAFDD539386D65F9B1F /* BuildsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BuildsView.swift"; sourceTree = "<group>"; };
 		A39F10EA7052C8E32B4491AA /* DevicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DevicesView.swift"; sourceTree = "<group>"; };
 		8DC59D4836BD1249AA429D55 /* ProfilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProfilesView.swift"; sourceTree = "<group>"; };
+		F9B582FA9528F1E2F6FF4D5D /* ProjectInventoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectInventoryView.swift"; sourceTree = "<group>"; };
 		8593BD02F41674A5DBDDE646 /* CertificatesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CertificatesView.swift"; sourceTree = "<group>"; };
 		4222FF8EA5A2744F476F3CDA /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView.swift"; sourceTree = "<group>"; };
 		1D5ABAAD4472AABAFF4A876B /* AppearanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppearanceView.swift"; sourceTree = "<group>"; };
 		B88EA599FA659FA0CDEAE8BA /* GitHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GitHubView.swift"; sourceTree = "<group>"; };
+		B3569E33A31A3AB180DA2CCA /* DistributionWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DistributionWorkspace.swift"; sourceTree = "<group>"; };
 		B23ECC6CE88EB9CC960B5661 /* LogsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LogsView.swift"; sourceTree = "<group>"; };
 		669AA9AC4DEE3AAAA5E27827 /* Buildlume.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Buildlume.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3FB6BD64A997C517BC11CC6E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -151,6 +165,8 @@
 		AF30D3F9057516528E3E2B92 /* PackagingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PackagingTests.swift"; sourceTree = "<group>"; };
 		22C1F9CA4324D75BD8F2B6A8 /* AppModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModelTests.swift"; sourceTree = "<group>"; };
 		542212B1BE2177CCA161C4B7 /* BuildQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BuildQueueTests.swift"; sourceTree = "<group>"; };
+		1A10358CBD92D8B61B0E6B8D /* WorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WorkspaceTests.swift"; sourceTree = "<group>"; };
+		FFF3EA0AF4C3C872993C5B50 /* GitHubReleaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GitHubReleaseTests.swift"; sourceTree = "<group>"; };
 		14F2CDF734D2176A35A777E3 /* BuildlumeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BuildlumeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -229,6 +245,10 @@
 				F2C5CD7E4AF886009DC8300B /* GitService.swift in Sources */,
 				8D2C825828DA6AA60A233E57 /* GitHubStore.swift in Sources */,
 				BBE3012C9B74A26421B818E2 /* BuildBrandingService.swift in Sources */,
+				B7D7AB58298FC6324292AC29 /* DistributionService.swift in Sources */,
+				EEA29CCAE0200379E0A5E86A /* ProjectDiscovery.swift in Sources */,
+				7417D2B10B0228BD95F757DB /* SigningProjectEditor.swift in Sources */,
+				586360EE46FE749B2A37FE26 /* AppIconCatalog.swift in Sources */,
 				75A6893A2B16EC098955EFF7 /* Theme.swift in Sources */,
 				99E0A1A75C0E05C4A278C87F /* ContentView.swift in Sources */,
 				B9FD0510F4AB67A378E1C77A /* Sidebar.swift in Sources */,
@@ -241,10 +261,12 @@
 				E900923B1EBA1776CF86793B /* BuildsView.swift in Sources */,
 				2CC0678111B79641884E104E /* DevicesView.swift in Sources */,
 				8C1CA8F313877C9D1295D879 /* ProfilesView.swift in Sources */,
+				F5152EF2E5D21569D9EACD17 /* ProjectInventoryView.swift in Sources */,
 				E5C2274EED8D780B7E71B3D3 /* CertificatesView.swift in Sources */,
 				EC7C4AFEAA6FFFB4F8CEE4C0 /* SettingsView.swift in Sources */,
 				E31B6595574B33097E9A98A6 /* AppearanceView.swift in Sources */,
 				153C9E471BF91650D380BB3E /* GitHubView.swift in Sources */,
+				2C406704B0905F7D216ECDC3 /* DistributionWorkspace.swift in Sources */,
 				3CC9A7EFA54E8ADA097DE399 /* LogsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -257,6 +279,8 @@
 				6E2C7F675AEB07D6CCA3FC94 /* PackagingTests.swift in Sources */,
 				F365EFA69B30CCBA335BB24B /* AppModelTests.swift in Sources */,
 				EDF299AA1DAAE2D59EB278DF /* BuildQueueTests.swift in Sources */,
+				6DF427010EB4AC425697199A /* WorkspaceTests.swift in Sources */,
+				80A5F058EB611E74F822839E /* GitHubReleaseTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -358,6 +382,8 @@
 				AF30D3F9057516528E3E2B92,
 				22C1F9CA4324D75BD8F2B6A8,
 				542212B1BE2177CCA161C4B7,
+				1A10358CBD92D8B61B0E6B8D,
+				FFF3EA0AF4C3C872993C5B50,
 			);
 			name = "BuildlumeTests"; path = "BuildlumeTests"; sourceTree = "<group>";
 		};
@@ -439,6 +465,10 @@
 				5ECA1D31C50AF1D3CE79A49D,
 				136A7EB32EC785BD40BD248C,
 				39D9727D335992319A329B45,
+				FE84BBDDAA73B4D325007085,
+				442F8CEE62D2C37B60010D8C,
+				D48E11F1F084FC5E22C339A4,
+				74E9703D5C2CCD86A3B3017A,
 			);
 			name = "Services"; path = "Services"; sourceTree = "<group>";
 		};
@@ -503,6 +533,7 @@
 			isa = PBXGroup;
 			children = (
 				8DC59D4836BD1249AA429D55,
+				F9B582FA9528F1E2F6FF4D5D,
 			);
 			name = "Profiles"; path = "Profiles"; sourceTree = "<group>";
 		};
@@ -531,6 +562,7 @@
 			isa = PBXGroup;
 			children = (
 				B88EA599FA659FA0CDEAE8BA,
+				B3569E33A31A3AB180DA2CCA,
 			);
 			name = "GitHub"; path = "GitHub"; sourceTree = "<group>";
 		};
@@ -683,12 +715,12 @@
 				INFOPLIST_KEY_LS_APPLICATION_CATEGORY_TYPE = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Local-only developer tool. No analytics, no tracking.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yambn.iOSBuildManager;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 17;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				ONLY_ACTIVE_ARCH = YES;
@@ -713,12 +745,12 @@
 				INFOPLIST_KEY_LS_APPLICATION_CATEGORY_TYPE = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Local-only developer tool. No analytics, no tracking.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yambn.iOSBuildManager;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 17;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				ENABLE_TESTABILITY = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
@@ -731,10 +763,10 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 17;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yambn.iOSBuildManagerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -751,10 +783,10 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 17;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yambn.iOSBuildManagerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;

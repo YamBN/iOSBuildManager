@@ -6,8 +6,8 @@ import Foundation
 /// (semver) and prepends a changelog entry. The About screen shows the full
 /// feature list and the latest changelog entries.
 enum AppVersion {
-    static let version: String = "1.9.0"
-    static let buildNumber: String = "14"
+    static let version: String = "1.10.0"
+    static let buildNumber: String = "17"
 
     // MARK: - Credits
 
@@ -26,7 +26,7 @@ enum AppVersion {
         "Shows the icon of the app you're building, pulled from its latest build",
         "Automatic IPA packaging (Payload → zip) with versioned names + latest.ipa",
         "iCloud Drive output for SideStore / AltStore / Sideloadly installs",
-        "Provisioning profile manager with team and expiry status",
+        "Profiles & Projects with authorized project discovery and per-target signing settings",
         "Signing certificate manager backed by the keychain",
         "Signing-expiry warning banner for the free-Apple-ID 7-day cycle",
         "Accurate device detection via devicectl — only reachable devices are install targets",
@@ -39,8 +39,8 @@ enum AppVersion {
         "Menu bar shows live build progress in the status item itself — no need to open anything",
         "Menu bar panel with build actions, live build progress, a device-picker submenu, recent builds, and project switcher",
         "Checks GitHub for new releases on launch (optional, no telemetry)",
-        "Appearance — give the app you're building its own icon and name, written into the bundle on the next build",
-        "GitHub built in: sign in, commit and push, publish repositories, watch Actions, cut releases",
+        "App Appearance with display-name overrides, Xcode app icon assets and Icon Composer resources",
+        "GitHub & Distribution with Git actions, release management and independently tracked delivery destinations",
         "Dark / Light / System themes; local-only, no analytics",
     ]
 
@@ -76,8 +76,10 @@ enum AppVersion {
 
     /// Newest entry first.
     static let changelog: [ChangelogEntry] = [
+        .init(version: "1.10.0", date: "2026-12-16", type: .minor,
+              summary: "Manage project signing in one workspace, with scoped team assignment and rollback. Configure builds, appearance, delivery destinations, and GitHub releases with independent delivery receipts."),
         .init(version: "1.9.0", date: "2026-12-15", type: .minor,
-              summary: "Introducing Buildlume — a new name, app icon, installer and website, with the same local build queue and compatible settings."),
+              summary: "Updated the macOS app icon and added a drag-to-Applications installer and a standalone download."),
         .init(version: "1.8.0", date: "2026-10-12", type: .minor,
               summary: "Build from AI agents or scripts through the bundled CLI. Manual, scheduled, and CLI requests share a persistent queue with one build worker, retry deduplication, crash recovery, isolated artifacts, and visible job results. The menu-bar box shows a waiting-job count alongside live estimated build progress."),
         .init(version: "1.7.1", date: "2026-07-27", type: .patch,

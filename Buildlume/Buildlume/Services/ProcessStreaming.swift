@@ -1,7 +1,7 @@
 import Foundation
 
-/// Sendable box holding a process exit code, written from a background
-/// termination handler and read on the main actor once the log stream ends.
+/// Sendable box holding the process exit code, read on the main actor after
+/// the background reader drains the pipe and ends the log stream.
 final class ExitCodeBox: @unchecked Sendable {
     private let lock = NSLock()
     private var stored: Int32 = -1
@@ -17,7 +17,7 @@ final class ExitCodeBox: @unchecked Sendable {
     }
 }
 
-/// An eager, buffered bridge between a background `Pipe` readability handler
+/// An eager, buffered bridge between a background pipe reader
 /// and a main-actor `AsyncStream` consumer.
 ///
 /// Lines yielded before the consumer starts iterating are buffered and flushed

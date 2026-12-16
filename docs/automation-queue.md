@@ -49,8 +49,10 @@ options override that request without changing a previously saved project.
 Xcode paths default to iOS; use a configured project ID for macOS/simulator
 settings. Swift package paths are also accepted and build a macOS product.
 `--clean` schedules cleanup immediately before that job starts.
-`--install-on-device` additionally attempts installation on the first connected
-device and records the separate `installResult`; it is off by default.
+`--install-on-device` is off by default. For an iOS device build, it checks the
+embedded provisioning profile and attempts installation on the configured device.
+A generic iOS device build uses the first connected device. macOS and simulator
+builds skip installation and record that result in `installResult`.
 
 ## Several agents / projects
 
@@ -109,8 +111,9 @@ new ID if wanted. Corrupt queue state or a persistence failure stops dispatch
 and appears in the Builds screen; the app does not discard state and pretend
 success. Keep queue state when diagnosing such a failure.
 
-Enabled schedules are migrated to CLI submission when the updated app starts.
-They retain the existing cadence and best-effort connected-device installation.
+Enabled schedules migrate to CLI submission when the updated app starts.
+They retain their cadence and attempt installation as described above for iOS
+device builds.
 Close the old app and let any old scheduled build finish before switching to the
 updated version. The updated app must remain installed at the path used when
 its schedule was configured; reapply schedule settings after moving it.
@@ -136,9 +139,11 @@ xcodebuild -project Buildlume/Buildlume.xcodeproj \
   -derivedDataPath /absolute/path/to/external/DerivedData test
 ```
 
-Tests cover concurrent CLI clients, retry deduplication/conflicts, serialized
-execution, persistence failure, cancellation, corrupted commands/state, exclusive
-worker ownership, and crash recovery. The end-to-end test submits via the bundled
-CLI, runs an intentionally failing scheme then two real unsigned iOS fixture
-builds, and verifies their separate IPA archives. It does not test iCloud sync,
-live UI, signing with a personal account, or physical-device installation.
+Tests cover concurrent clients, retry deduplication, the CLI’s inbox-to-receipt
+handoff, serialized execution, persistence failures, cancellation, corrupted
+commands and state, exclusive worker ownership, and crash recovery. The
+end-to-end test submits work through the bundled CLI and generated schedule script,
+compiles local iOS and macOS fixtures, and verifies the resulting packages.
+Pass `TEST_RUNNER_BUILDLUME_QA_RUN_SCHEDULED_JOB=1` in the environment of
+`xcodebuild` to also exercise the temporary launchd timer. That fixture uses
+its own agent label and an isolated build queue.

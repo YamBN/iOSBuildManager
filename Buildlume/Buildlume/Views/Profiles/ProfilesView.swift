@@ -7,12 +7,10 @@ struct ProfilesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.spacing) {
                 header
-                teamCard
                 profilesCard
             }
             .padding(20)
         }
-        .navigationTitle("Profiles")
         .task { await profiles.refresh() }
     }
 
@@ -20,43 +18,9 @@ struct ProfilesView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Provisioning Profiles")
                 .font(.largeTitle.weight(.bold))
-            Text("Installed under ~/Library/MobileDevice/Provisioning Profiles.")
+            Text("Profiles installed by Xcode and MobileDevice.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-        }
-    }
-
-    private var teamCard: some View {
-        GlassPanel {
-            HStack(spacing: 12) {
-                Image(systemName: "person.crop.circle.badge.checkmark")
-                    .font(.system(size: 26))
-                    .foregroundStyle(Color.accentColor)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(profiles.primaryTeamName ?? "No Team Detected")
-                        .font(.title3.weight(.semibold))
-                    if let teamId = profiles.primaryTeamId {
-                        Text("Team ID: \(teamId)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("Import a profile to detect your team.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Spacer()
-                if profiles.isRefreshing {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Button {
-                        Task { await profiles.refresh() }
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                    }
-                    .buttonStyle(.borderless)
-                }
-            }
         }
     }
 
@@ -66,6 +30,7 @@ struct ProfilesView: View {
                 HStack {
                     SectionHeader(title: "Profiles", systemImage: "doc.badge.gearshape")
                     Spacer()
+                    if profiles.isImporting { ProgressView().controlSize(.small) }
                     Button {
                         Task { await profiles.importProfile() }
                     } label: {
@@ -73,10 +38,14 @@ struct ProfilesView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
+                    .disabled(profiles.isImporting || profiles.isRefreshing)
                 }
 
                 if let err = profiles.lastError {
                     Text(err).font(.caption).foregroundStyle(.red)
+                }
+                if let message = profiles.importMessage {
+                    Text(message).font(.caption).foregroundStyle(.secondary)
                 }
 
                 if profiles.profiles.isEmpty {

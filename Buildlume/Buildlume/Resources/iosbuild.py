@@ -36,11 +36,17 @@ def publish(root, request):
     # only state writer; atomic publication lets it read complete commands only.
     with (queue / "clients.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        destination = inbox / (request["id"] + ".json")
+        try:
+            pending = destination.read_text()
+        except FileNotFoundError:
+            pending = None
+        # The worker commits a receipt before removing the inbox file. Reading
+        # the inbox first closes the gap when a command is being consumed.
         existing = next((j["request"] for j in read_state(root)["jobs"]
                          if j["request"]["id"] == request["id"]), None)
-        destination = inbox / (request["id"] + ".json")
-        if existing is None and destination.exists():
-            existing = json.loads(destination.read_text())
+        if existing is None and pending is not None:
+            existing = json.loads(pending)
         if existing is not None:
             if existing != request:
                 raise ValueError("Request ID already used with different arguments")
@@ -81,7 +87,7 @@ def main(argv=None):
     enqueue.add_argument("--output", help="Output root; artifacts are isolated under project ID / job ID")
     enqueue.add_argument("--request-id", type=identifier, help="Reuse on transport retry to prevent duplicate builds")
     enqueue.add_argument("--clean", action="store_true")
-    enqueue.add_argument("--install-on-device", action="store_true", help="Also try installing on the first connected device")
+    enqueue.add_argument("--install-on-device", action="store_true", help="Also try installing an iOS device build on a connected device")
     for name in ("status", "wait", "cancel"):
         command = sub.add_parser(name)
         command.add_argument("id", type=identifier)
@@ -100,12 +106,13 @@ def main(argv=None):
         return 0
     if args.command in ("status", "wait"):
         deadline = time.monotonic() + (args.timeout if args.command == "wait" else 0)
+        pending = root / "Queue/inbox" / (args.id + ".json")
         while True:
+            submitted = pending.exists()
             state = read_state(root)
             job = next((j for j in state["jobs"] if j["request"]["id"] == args.id), None)
             if job is None:
-                pending = root / "Queue/inbox" / (args.id + ".json")
-                job = {"id": args.id, "state": "submitted" if pending.exists() else "not_found"}
+                job = {"id": args.id, "state": "submitted" if submitted else "not_found"}
             if args.command == "status" or job["state"] in TERMINAL or job["state"] == "not_found":
                 print(json.dumps(job))
                 return 0 if job["state"] not in {"failed", "cancelled", "interrupted", "rejected", "not_found"} else 1

@@ -36,6 +36,8 @@ enum BuildProgressEstimator {
 /// state, then packages the resulting `.app` into an IPA and records history.
 @MainActor
 final class BuildEngine: ObservableObject {
+    enum Phase { case compiling, packaging }
+
     @Published private(set) var status: BuildStatus = .idle
     @Published private(set) var logLines: [String] = []
     @Published private(set) var currentProjectName: String?
@@ -50,17 +52,20 @@ final class BuildEngine: ObservableObject {
     /// it stops. Only fires when the number actually changes, so the menu bar
     /// status item isn't re-rendered on every log line or timer tick.
     var onProgressPercent: ((Int?) -> Void)?
+    var onPhaseChanged: ((Phase) -> Void)?
     private var lastReportedPercent: Int?
 
     /// Delivered only after packaging/history and process cleanup have finished.
     var onCompletion: ((BuildStatus, BuildRecord?, String?) -> Void)?
     private var completedRecord: BuildRecord?
+    private(set) var didCompile = false
+    private var selectedApp: URL?
+    private var selectedBundleIcon: URL?
+    private var selectedAppearanceKey: String?
 
     private var process: Process?
     private var consumerTask: Task<Void, Never>?
     private var progressTicker: Task<Void, Never>?
-    private var channel: EagerLineChannel?
-    private var exitBox: ExitCodeBox?
     private var isCancelling = false
     private var expectedDuration: Double?
 
@@ -68,11 +73,13 @@ final class BuildEngine: ObservableObject {
     private weak var projectStore: ProjectStore?
     private var currentProject: Project?
     private var currentSettings: AppSettings?
+    private(set) var currentRequestID: UUID?
 
     var isBuilding: Bool { status == .building }
 
     func startBuild(
         project: Project,
+        requestID: UUID,
         settings: AppSettings,
         history: BuildHistoryStore,
         projectStore: ProjectStore
@@ -84,8 +91,13 @@ final class BuildEngine: ObservableObject {
         self.projectStore = projectStore
         self.currentProject = project
         self.currentSettings = settings
+        self.currentRequestID = requestID
         self.isCancelling = false
         self.completedRecord = nil
+        self.didCompile = false
+        self.selectedApp = nil
+        self.selectedBundleIcon = project.customIconURL
+        self.selectedAppearanceKey = nil
 
         status = .building
         currentProjectName = project.name
@@ -103,10 +115,63 @@ final class BuildEngine: ObservableObject {
         estimatedProgress = BuildProgressEstimator.progress(elapsed: 0, expected: expectedDuration)
         startProgressTicker()
 
+        let hasIconSource = project.appIconSourceOverride != nil || project.appIconSourceOverrides?.isEmpty == false
+        let hasTargetDisplayName = project.targetDisplayNames?.isEmpty == false
+        let hasTargetIcon = project.targetBundleIcons?.isEmpty == false
+        let resolvesTarget = !project.isSwiftPackage
+            && (project.workflowID != nil || hasIconSource || hasTargetDisplayName || hasTargetIcon)
+        consumerTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                var candidate = project
+                if resolvesTarget {
+                    candidate.appIconSourceOverride = nil
+                    let apps = try await XcodeBuildService.resolvedTargets(for: candidate).filter(\.isApplication)
+                    let app: ResolvedTarget?
+                    if project.workflowID != nil, let id = project.selectedTargetID {
+                        app = apps.first { $0.id == id }
+                    } else {
+                        app = apps.count == 1 ? apps.first : nil
+                    }
+                    if project.workflowID != nil, app?.builtAppURL == nil {
+                        throw BuildError.generic("Choose the application target produced by this scheme and configuration.")
+                    }
+                    if project.workflowID != nil, let app, app.configuration != project.configurationName {
+                        throw BuildError.generic("The application target’s resolved configuration does not match the build request.")
+                    }
+                    if project.workflowID != nil, let app, app.platform != project.platform {
+                        throw BuildError.generic("The application target’s resolved platform does not match the selected build destination.")
+                    }
+                    candidate.appIconSourceOverride = try XcodeBuildService.iconSourceOverride(
+                        for: app, applicationCount: apps.count, project: project
+                    )
+                    self.selectedBundleIcon = candidate.appIconSourceOverride == nil ? project.bundleIconURL(for: app) : nil
+                    self.selectedAppearanceKey = app?.appearanceKey
+                    candidate.displayNameOverride = project.appDisplayNameOverride(for: app)
+                    if candidate.isMac {
+                        _ = try BuildBrandingService.macBundleFilename(for: candidate.displayNameOverride)
+                    }
+                    self.selectedApp = app?.builtAppURL
+                }
+                let checkout = try? await GitService.releaseCheckout(for: project)
+                try Task.checkCancellation()
+                self.currentProject = candidate
+                self.launch(candidate, checkout: checkout)
+            } catch {
+                self.consumerTask = nil
+                self.stopProgressTicker()
+                self.status = self.isCancelling ? .cancelled : .failed
+                self.lastError = self.isCancelling ? nil : error.localizedDescription
+                self.logLines.append(self.isCancelling ? "▸ Build cancelled." : error.localizedDescription)
+                self.recordIncompleteBuild(project: project, status: self.status)
+                self.onCompletion?(self.status, nil, self.lastError)
+            }
+        }
+    }
+
+    private func launch(_ project: Project, checkout: GitService.ReleaseCheckout?) {
         let channel = EagerLineChannel()
         let box = ExitCodeBox()
-        self.channel = channel
-        self.exitBox = box
 
         let invocation = Self.buildInvocation(for: project)
         let proc = Process()
@@ -118,45 +183,52 @@ final class BuildEngine: ObservableObject {
         proc.standardOutput = pipe
         proc.standardError = pipe
         let handle = pipe.fileHandleForReading
-        let lineBuffer = LineBuffer()
-        handle.readabilityHandler = { h in
-            let data = h.availableData
-            guard !data.isEmpty else { return }
-            for line in lineBuffer.append(data) {
-                channel.yield(line)
-            }
-        }
-        proc.terminationHandler = { p in
-            box.set(p.terminationStatus)
-            channel.finish()
-        }
 
         do {
             try proc.run()
             process = proc
+            onPhaseChanged?(.compiling)
         } catch {
-            handle.readabilityHandler = nil
             lastError = error.localizedDescription
+            logLines.append("▸ ERROR: \(error.localizedDescription)")
             status = .failed
             channel.finish()
             stopProgressTicker()
+            recordIncompleteBuild(project: project, status: status)
             onCompletion?(.failed, nil, lastError)
             return
         }
 
+        try? pipe.fileHandleForWriting.close()
+        Task.detached(priority: .userInitiated) {
+            let lineBuffer = LineBuffer()
+            while true {
+                let data = handle.availableData
+                guard !data.isEmpty else { break }
+                for line in lineBuffer.append(data) { channel.yield(line) }
+            }
+            if let finalLine = lineBuffer.flush() { channel.yield(finalLine) }
+            try? handle.close()
+            proc.waitUntilExit()
+            box.set(proc.terminationStatus)
+            channel.finish()
+        }
         consumerTask = Task { @MainActor [weak self] in
             guard let self else { return }
             for await line in channel.stream {
                 self.logLines.append(line)
             }
-            await self.finalize(exitCode: box.value)
+            self.process = nil
+            await self.finalize(exitCode: box.value, checkout: checkout)
         }
     }
 
     func cancel() {
         guard isBuilding else { return }
         isCancelling = true
-        process?.terminate()
+        if let process {
+            if process.isRunning { process.terminate() }
+        } else { consumerTask?.cancel() }
     }
 
     func reset() {
@@ -164,6 +236,7 @@ final class BuildEngine: ObservableObject {
         status = .idle
         lastError = nil
         currentProjectName = nil
+        currentRequestID = nil
         logLines.removeAll()
         buildStartedAt = nil
         elapsedSeconds = 0
@@ -217,15 +290,13 @@ final class BuildEngine: ObservableObject {
         onProgressPercent?(percent)
     }
 
-    private func finalize(exitCode: Int32) async {
+    private func finalize(exitCode: Int32, checkout: GitService.ReleaseCheckout?) async {
         let startedAt = buildStartedAt ?? .now
         let duration = Date().timeIntervalSince(startedAt)
         stopProgressTicker()
         estimatedProgress = 1
         defer {
             process = nil
-            channel = nil
-            exitBox = nil
             consumerTask = nil
             onCompletion?(status, completedRecord, lastError)
         }
@@ -238,38 +309,70 @@ final class BuildEngine: ObservableObject {
         if isCancelling {
             status = .cancelled
             logLines.append("▸ Build cancelled.")
+            recordIncompleteBuild(project: project, status: status)
             return
         }
 
         if exitCode != 0 {
-            let err = BuildError.processFailed(command: "xcodebuild", exitCode: exitCode)
+            let command = URL(fileURLWithPath: Self.buildInvocation(for: project).executable).lastPathComponent
+            let err = BuildError.processFailed(command: command, exitCode: exitCode)
             lastError = err.localizedDescription
             logLines.append("▸ \(err.localizedDescription)")
-            recordFailure(project: project, duration: duration)
             status = .failed
+            recordIncompleteBuild(project: project, status: status)
             notifyIfEnabled(settings: settings, projectName: project.name, success: false, detail: err.localizedDescription)
             return
         }
 
+        didCompile = true
+        onPhaseChanged?(.packaging)
+        let compiledCheckout: GitService.ReleaseCheckout?
+        if let checkout, (try? await GitService.releaseCheckout(for: project)) == checkout {
+            compiledCheckout = checkout
+        } else {
+            compiledCheckout = nil
+        }
         do {
-            let appURL: URL
+            try Task.checkCancellation()
+            var appURL: URL
             if project.isSwiftPackage {
                 appURL = try await locatePackageApp(project: project)
                 logLines.append("▸ Wrapped executable into app bundle: \(appURL.path)")
             } else {
-                appURL = try XcodeBuildService.locateApp(for: project)
+                if let selectedApp { appURL = selectedApp }
+                else { appURL = try XcodeBuildService.locateApp(for: project) }
             }
             logLines.append("▸ Found app: \(appURL.path)")
+            if let source = project.appIconSourceOverride, !project.isSwiftPackage,
+               BuildBrandingService.compiledIconName(in: appURL, isMac: project.isMac) != source {
+                throw BuildError.packagingFailed("Xcode did not compile the selected app icon. Add the resource to this application target and try again.")
+            }
+
 
             // Bake the project's custom icon/name into the bundle before
             // anything reads or packages it, so the installed app carries them.
-            let brandingLog = await BuildBrandingService.apply(
-                iconURL: project.customIconURL,
+            if selectedBundleIcon != nil || project.displayNameOverride?.isEmpty == false
+                || project.marketingVersionOverride != nil || project.buildNumberOverride != nil {
+                let staging = AppPaths.supportURL.appendingPathComponent("Branded Products", isDirectory: true)
+                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+                let fileName = project.isMac
+                    ? try BuildBrandingService.macBundleFilename(for: project.displayNameOverride) ?? appURL.lastPathComponent
+                    : appURL.lastPathComponent
+                let copy = staging.appendingPathComponent(fileName)
+                try FileManager.default.copyItem(at: appURL, to: copy)
+                appURL = copy
+            }
+            let brandingLog = try await BuildBrandingService.apply(
+                iconURL: selectedBundleIcon,
                 displayName: project.displayNameOverride,
                 to: appURL,
-                isMac: project.isMac
+                isMac: project.isMac,
+                marketingVersion: project.marketingVersionOverride,
+                buildNumber: project.buildNumberOverride
             )
             logLines.append(contentsOf: brandingLog)
+            try Task.checkCancellation()
 
             let info = try XcodeBuildService.readAppInfo(at: appURL)
             let appName = appURL.deletingPathExtension().lastPathComponent
@@ -286,6 +389,7 @@ final class BuildEngine: ObservableObject {
             } else {
                 logLines.append("▸ ⚠️ App is NOT code-signed. SideStore/AltStore will re-sign it, but direct device install will fail. To sign: open the project in Xcode → Signing & Capabilities → set a Team.")
             }
+            try Task.checkCancellation()
 
             let outputURL: URL
             if project.isMac {
@@ -315,11 +419,17 @@ final class BuildEngine: ObservableObject {
             let size = IPAPackager.fileSize(at: outputURL)
             logLines.append("▸ Ready: \(outputURL.path) (\(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)))")
 
+            let releaseArtifact: BuildRecord.ReleaseArtifact?
+            if let compiledCheckout, let digest = try? await DistributionService.sha256(outputURL) {
+                releaseArtifact = BuildRecord.ReleaseArtifact(checkout: compiledCheckout, sha256: digest)
+            } else {
+                releaseArtifact = nil
+            }
             let record = BuildRecord(
                 projectId: project.id,
                 projectName: project.name,
                 scheme: project.selectedScheme ?? "",
-                configuration: project.configuration.rawValue,
+                configuration: project.configurationName,
                 version: info.version,
                 buildNumber: info.buildNumber,
                 date: .now,
@@ -328,7 +438,10 @@ final class BuildEngine: ObservableObject {
                 outputURL: outputURL,
                 appPath: appURL.path,
                 durationSeconds: duration,
-                log: logLines.joined(separator: "\n")
+                log: logLines.joined(separator: "\n"),
+                requestID: currentRequestID,
+                appearanceKey: selectedAppearanceKey,
+                releaseArtifact: releaseArtifact
             )
             completedRecord = record
             history?.add(record)
@@ -337,6 +450,11 @@ final class BuildEngine: ObservableObject {
                 AutoClean.run(settings: settings, projectName: project.name)
             }
             projectStore?.markBuilt(projectId: project.id)
+            if isCancelling || Task.isCancelled {
+                status = .cancelled
+                logLines.append("▸ Packaging completed before cancellation. The package is available.")
+                return
+            }
             status = .success
             notifyIfEnabled(
                 settings: settings,
@@ -345,10 +463,16 @@ final class BuildEngine: ObservableObject {
                 detail: "\(info.version) (\(info.buildNumber)) • \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))"
             )
         } catch {
+            if isCancelling || Task.isCancelled || error is CancellationError {
+                status = .cancelled
+                logLines.append("▸ Packaging cancelled.")
+                recordIncompleteBuild(project: project, status: status)
+                return
+            }
             lastError = error.localizedDescription
             logLines.append("▸ ERROR: \(error.localizedDescription)")
-            recordFailure(project: project, duration: duration)
             status = .failed
+            recordIncompleteBuild(project: project, status: status)
             notifyIfEnabled(settings: settings, projectName: project.name, success: false, detail: error.localizedDescription)
         }
     }
@@ -373,8 +497,8 @@ final class BuildEngine: ObservableObject {
             executableURL: executable,
             appName: product,
             bundleIdentifier: bundleId,
-            version: "1.0",
-            buildNumber: "1",
+            version: project.marketingVersionOverride ?? "1.0",
+            buildNumber: project.buildNumberOverride ?? "1",
             containerDir: container
         )
     }
@@ -384,24 +508,25 @@ final class BuildEngine: ObservableObject {
         NotificationService.buildFinished(projectName: projectName, success: success, detail: detail)
     }
 
-    private func recordFailure(project: Project, duration: Double) {
+    private func recordIncompleteBuild(project: Project, status: BuildStatus) {
         let record = BuildRecord(
             projectId: project.id,
             projectName: project.name,
             scheme: project.selectedScheme ?? "",
-            configuration: project.configuration.rawValue,
+            configuration: project.configurationName,
             version: "—",
             buildNumber: "—",
             date: .now,
             sizeBytes: 0,
-            status: .failed,
+            status: status,
             outputURL: settingsFailureURL(project: project),
             appPath: nil,
-            durationSeconds: duration,
-            log: logLines.joined(separator: "\n")
+            durationSeconds: Date().timeIntervalSince(buildStartedAt ?? .now),
+            log: logLines.joined(separator: "\n"),
+            requestID: currentRequestID
         )
         history?.add(record)
-        if let settings = currentSettings {
+        if let settings = currentSettings, settings.autoCleanOldBuilds {
             history?.prune(to: settings.keepBuildHistoryCount)
         }
     }

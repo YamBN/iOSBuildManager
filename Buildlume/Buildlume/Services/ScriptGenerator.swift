@@ -76,17 +76,18 @@ enum ScriptGenerator {
 
     /// Generates a self-contained scheduled-build script that runs `xcodebuild`
     /// headlessly and then packages the result via the helper script.
-    static func generateScheduledBuildScript(for project: Project) -> String {
+    static func generateScheduledBuildScript(for project: Project, launchApp: Bool = true) -> String {
         // Shell-quote paths, including apostrophes and dollar signs. The CLI
         // only publishes a request; BuildEngine remains the build owner.
         func quote(_ value: String) -> String {
             "'" + value.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
         }
         let cli = AppPaths.supportURL.appendingPathComponent("iosbuild.py").path
+        let launch = launchApp ? "--app " + quote(Bundle.main.bundlePath) : "--no-launch"
         return """
             #!/bin/sh
             set -eu
-            exec /usr/bin/python3 \(quote(cli)) --app \(quote(Bundle.main.bundlePath)) enqueue --project-id \(quote(project.id.uuidString)) --install-on-device
+            exec /usr/bin/python3 \(quote(cli)) --support-dir \(quote(AppPaths.supportURL.path)) \(launch) enqueue --project-id \(quote(project.id.uuidString)) --install-on-device
             """
     }
 }

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// A code-signing identity (certificate + private key pair) available in the keychain.
@@ -7,16 +8,41 @@ struct SigningIdentity: Codable, Identifiable, Hashable, Sendable {
     var name: String
     var expirationDate: Date?
 
-    /// Team ID parsed out of the trailing parenthesized token in the common name,
-    /// e.g. "Apple Development: Jane Doe (ABCDE12345)" -> "ABCDE12345".
-    var teamId: String? {
-        guard let open = name.lastIndex(of: "("), let close = name.lastIndex(of: ")"), open < close else { return nil }
-        return String(name[name.index(after: open)..<close])
+    /// The Organizational Unit of the exact matching Keychain certificate.
+    var certificateTeamID: String?
+    var teamId: String? { certificateTeamID }
+
+    static func fingerprint(of certificate: Data) -> String {
+        Insecure.SHA1.hash(data: certificate).map { String(format: "%02x", $0) }.joined()
+    }
+
+    func matches(selector: String) -> Bool {
+        if selector.isEmpty || selector == name || (!hash.isEmpty && selector.caseInsensitiveCompare(hash) == .orderedSame) {
+            return true
+        }
+        let families = ["Apple Development", "Apple Distribution", "iPhone Developer", "iPhone Distribution",
+                        "Mac Developer", "Developer ID Application", "3rd Party Mac Developer Application", "Mac App Distribution"]
+        return families.contains(selector) && name.hasPrefix(selector + ":")
+    }
+
+    func supportsSigning(on platform: ProjectPlatform) -> Bool {
+        if matches(selector: "iPhone Developer") || matches(selector: "iPhone Distribution") { return platform == .iOS }
+        if ["Mac Developer", "Developer ID Application", "3rd Party Mac Developer Application", "Mac App Distribution"]
+            .contains(where: { matches(selector: $0) }) { return platform == .macOS }
+        return platform != .unknown
+    }
+
+    func supportsDevelopment(on platform: ProjectPlatform) -> Bool {
+        switch platform {
+        case .iOS: matches(selector: "Apple Development") || matches(selector: "iPhone Developer")
+        case .macOS: matches(selector: "Apple Development") || matches(selector: "Mac Developer")
+        case .unknown: false
+        }
     }
 
     var kind: Kind {
         if name.hasPrefix("Apple Distribution") || name.hasPrefix("iPhone Distribution") { return .distribution }
-        if name.hasPrefix("Apple Development") || name.hasPrefix("iPhone Developer") { return .development }
+        if supportsDevelopment(on: .iOS) || supportsDevelopment(on: .macOS) { return .development }
         return .other
     }
 
