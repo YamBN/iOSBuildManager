@@ -20,7 +20,7 @@ macOS 13+ · Full Xcode required · Free and open source
 
 </div>
 
-![Buildlume Dashboard showing a successful TrailNotes sample build and recent builds](docs/screenshots/dashboard.jpg)
+![Buildlume Dashboard showing a successful TrailNotes sample build and recent builds](docs/screenshots/dashboard.png)
 
 ## One workspace, from source to release
 
