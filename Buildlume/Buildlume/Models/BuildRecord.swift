@@ -25,7 +25,7 @@ struct BuildRecord: Codable, Identifiable, Hashable, Sendable {
         let sha256: String
 
         @MainActor
-        func withVerifiedPackage<Value>(at url: URL, perform: (URL) async throws -> Value) async throws -> Value {
+        func withVerifiedPackage<Value>(at url: URL, perform: @MainActor (URL) async throws -> Value) async throws -> Value {
             try await DistributionService.withArtifactSnapshot(url) { snapshot in
                 guard try await DistributionService.sha256(snapshot) == sha256 else {
                     throw BuildError.generic("The package no longer matches the saved build.")

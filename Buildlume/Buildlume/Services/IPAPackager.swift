@@ -58,7 +58,7 @@ enum IPAPackager {
     static func withDeviceApp<T>(
         in artifact: URL,
         expectedSHA256: String?,
-        perform: (URL, String) async throws -> T
+        perform: @MainActor (URL, String) async throws -> T
     ) async throws -> T {
         try await DistributionService.withArtifactSnapshot(artifact) { snapshot in
             let digest = try await DistributionService.sha256(snapshot)

@@ -285,7 +285,7 @@ enum DistributionService {
     @MainActor
     static func withArtifactSnapshot<Value>(
         _ artifact: URL,
-        perform: (URL) async throws -> Value
+        perform: @MainActor (URL) async throws -> Value
     ) async throws -> Value {
         try Task.checkCancellation()
         let fm = FileManager.default
