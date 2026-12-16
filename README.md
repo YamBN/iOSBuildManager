@@ -20,14 +20,7 @@ macOS 13+ · Full Xcode required · Free and open source
 
 </div>
 
-![The Profiles & Projects workspace in dark mode](docs/screenshots/projects-dark.jpg)
-
-<details>
-<summary>Light appearance</summary>
-
-![The GitHub & Distribution workspace in light mode](docs/screenshots/distribution-light.jpg)
-
-</details>
+![Buildlume Dashboard showing a successful TrailNotes sample build and recent builds](docs/screenshots/dashboard.jpg)
 
 ## One workspace, from source to release
 
