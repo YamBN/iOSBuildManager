@@ -6,9 +6,15 @@
 
 ### From code to app.
 
-**Native build automation for macOS.**<br>
-Your native macOS workspace for building, customizing, packaging and distributing Apple apps.<br>
-Discover Xcode projects, inspect signing, export IPA, DMG or ZIP, and deliver builds to files, devices or GitHub.
+**A local TestFlight alternative for testing your own iOS apps.**<br>
+I built Buildlume because I wanted to send an app I develop myself from my Mac to an iPhone I already own, without paying for a developer membership just to test it.
+
+Build an IPA and save it to iCloud Drive for SideStore or AltStore, or install a properly signed build on a connected iPhone. Apple’s signing and Personal Team limits still apply.
+
+**A free, open-source macOS workspace for iOS and Mac development.**<br>
+Discover and manage Xcode projects and Swift packages. Inspect signing teams, identities and provisioning profiles. Set the app’s display name, choose supported icon appearances, and override the version or build number.<br>
+Use Git from the app, manage GitHub repositories and releases, and export IPA, DMG or ZIP to local folders, iCloud Drive, external drives or mounted network shares.<br>
+Run builds in the app, on a schedule, or through the same CLI from Claude Code, Codex, or any coding agent that can run shell commands on your Mac.
 
 [![Download](https://img.shields.io/github/v/release/YamBN/Buildlume?style=flat-square&label=Download%20for%20macOS&color=1762bb)](https://github.com/YamBN/Buildlume/releases/latest)
 [![License](https://img.shields.io/github/license/YamBN/Buildlume?style=flat-square&color=64748b)](LICENSE)
