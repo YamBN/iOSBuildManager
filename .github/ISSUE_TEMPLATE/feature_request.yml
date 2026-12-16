@@ -1,0 +1,16 @@
+name: Feature request
+description: Describe an Apple app build or distribution workflow
+body:
+  - type: textarea
+    id: workflow
+    attributes:
+      label: What are you trying to do?
+      description: Include your platform, the current steps and where you get stuck.
+    validations:
+      required: true
+  - type: textarea
+    id: desired
+    attributes:
+      label: What outcome would help?
+    validations:
+      required: true
